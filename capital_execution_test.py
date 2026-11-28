@@ -1,20 +1,18 @@
 """
-Plan 2 Practical Capital Allocation — Concentrated Option 3 (Minimum Optimal Stock Count)
+Plan 2 Practical Capital Allocation — 3-Stock High-Momentum Option
 
 Rules (aligned with auto_allocation.js and index.html):
 - Universe: Current Plan 2 Top 50 (live_plan2_top50.csv)
 - Priority: High Momentum Rank within Plan 2 Top 50 (tie-break: Plan 2 ID Rank)
 - Trend Safety: Skip WEAK trend stocks (Current Trend == "WEAK", or 1M/20D return <= -10%)
-- Target Stock Count (minimum optimal ladder):
-    < ₹5,000   -> 2 stocks (max 2/sector)
-    < ₹10,000  -> 3 stocks (max 2/sector)
-    < ₹15,000  -> 4 stocks (max 2/sector)
-    < ₹50,000  -> 5 stocks (max 2/sector)  [₹20,000 default: 5 stocks, ₹4,000 base cap]
-    < ₹1,00,000-> 6 stocks (max 2/sector)
-    >= ₹1,00,000-> 8 stocks (max 3/sector)
-- Equal Base Cap: Capital / Target Stocks (₹20,000 -> ₹4,000 per stock)
+- Target Stock Count (3-stock focused ladder):
+    < ₹5,000    -> 2 stocks (max 1/sector)
+    < ₹50,000   -> 3 stocks (max 1/sector)  [₹20,000 default: 3 stocks, ₹6,666.67 base cap]
+    < ₹1,00,000 -> 4 stocks (max 2/sector)
+    >= ₹1,00,000-> 5 stocks (max 2/sector)
+- Equal Base Cap: Capital / Target Stocks (₹20,000 -> ₹6,666.67 per stock)
 - Leftover Cash Top-Up (Pass 2): Deploy remaining cash into selected stocks in priority
-  order (+1 share per round) up to 1.25x equal target (₹5,000 max per stock for ₹20,000)
+  order (+1 share per round) up to 1.25x equal target (₹8,333.33 max per stock for ₹20,000)
 - Whole shares only; total investment never exceeds CAPITAL
 - Plan 2 ranking (live_plan2_top50.csv) is NOT modified
 """
@@ -38,19 +36,15 @@ def allocation_rules(capital):
     if capital <= 0:
         return 0, 0.0, 0
     if capital < 5000:
-        target_stocks, max_per_sector = 2, 2
-    elif capital < 10000:
-        target_stocks, max_per_sector = 3, 2
-    elif capital < 15000:
-        target_stocks, max_per_sector = 4, 2
+        target_stocks, max_per_sector = 2, 1
     elif capital < 50000:
-        target_stocks, max_per_sector = 5, 2
+        target_stocks, max_per_sector = 3, 1
     elif capital < 100000:
-        target_stocks, max_per_sector = 6, 2
+        target_stocks, max_per_sector = 4, 2
     else:
-        target_stocks, max_per_sector = 8, 3
+        target_stocks, max_per_sector = 5, 2
 
-    # Equal base cap per stock (e.g., ₹20,000 / 5 = ₹4,000)
+    # Equal base cap per stock (e.g., ₹20,000 / 3 = ₹6,666.67)
     base_cap = round(capital / target_stocks, 2)
     return target_stocks, base_cap, max_per_sector
 
@@ -178,7 +172,7 @@ def main():
             "Signal": pick(r, ["Portfolio Signal", "Signal"]),
         })
 
-    # Concentrated Option 3: High Momentum priority within Plan 2 Top 50 (tie-break: Plan 2 ID Rank)
+    # High Momentum priority within Plan 2 Top 50 (tie-break: Plan 2 ID Rank)
     candidates.sort(key=lambda x: (x["Momentum Rank"], x["Rank"], x["Stock"]))
 
     # Pass 1: Equal base-cap selection skipping WEAK trend stocks
@@ -274,7 +268,7 @@ def main():
     out.to_csv(OUTPUT_FILE, index=False)
 
     summary = pd.DataFrame([{
-        "Strategy": "Concentrated Option 3 (5-Stock Optimal): High Momentum + Skip WEAK + Equal Cap + Top-Up",
+        "Strategy": "3-Stock Focused Option: High Momentum + Skip WEAK + Equal Cap + Top-Up",
         "Capital": CAPITAL,
         "Base Cap Per Stock": BASE_CAP_PER_STOCK,
         "TopUp Cap Per Stock": topup_cap,
@@ -285,11 +279,11 @@ def main():
         "Invested": total_invested,
         "Cash Remaining": cash,
         "Utilization %": round((total_invested / CAPITAL) * 100.0, 2) if CAPITAL > 0 else 0.0,
-        "Status": "PASS" if len(out) >= min(TARGET_STOCKS, 3) else "LOW_COUNT",
+        "Status": "PASS" if len(out) >= min(TARGET_STOCKS, 2) else "LOW_COUNT",
     }])
     summary.to_csv(SUMMARY_FILE, index=False)
 
-    print("Plan 2 Practical Allocation (Concentrated 5-Stock Option 3)")
+    print("Plan 2 Practical Allocation (3-Stock Focused High Momentum)")
     print(f"Capital: ₹{CAPITAL:,.2f}")
     print(f"Base cap/stock: ₹{BASE_CAP_PER_STOCK:,.2f} | Top-up cap/stock: ₹{topup_cap:,.2f}")
     print(f"Max per sector: {MAX_PER_SECTOR} | Skipped WEAK: {skipped_weak}")
