@@ -1,5 +1,5 @@
 /*
-Plan 2 Automatic Capital Allocation Engine — Concentrated 5-Stock Option 3
+Plan 2 Automatic Capital Allocation Engine — 3-Stock Focused High Momentum
 (High Momentum priority within Plan 2 Top 50 + Skip WEAK trend + Equal Cap + Leftover Cash Top-Up)
 Single source of truth imported by index.html and aligned with capital_execution_test.py.
 */
@@ -44,25 +44,19 @@ function getAllocationRules(capital) {
     let maxPerSector;
     if (capital < 5000) {
         targetStocks = 2;
-        maxPerSector = 2;
-    } else if (capital < 10000) {
+        maxPerSector = 1;
+    } else if (capital < 50000) {
         targetStocks = 3;
-        maxPerSector = 2;
-    } else if (capital < 15000) {
+        maxPerSector = 1;
+    } else if (capital < 100000) {
         targetStocks = 4;
         maxPerSector = 2;
-    } else if (capital < 50000) {
+    } else {
         targetStocks = 5;
         maxPerSector = 2;
-    } else if (capital < 100000) {
-        targetStocks = 6;
-        maxPerSector = 2;
-    } else {
-        targetStocks = 8;
-        maxPerSector = 3;
     }
 
-    // Equal base cap per stock (e.g., ₹20,000 / 5 = ₹4,000)
+    // Equal base cap per stock (e.g., ₹20,000 / 3 = ₹6,666.67)
     const maxPerStock = Number((capital / targetStocks).toFixed(2));
 
     return {
