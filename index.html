@@ -203,11 +203,12 @@ Same Plan 2 Top 50 stocks &bull; Sector classification only &bull; No stocks add
 </div>
 
 <!-- AUTOMATIC CAPITAL ALLOCATION -->
-<h2>Automatic Capital Allocation</h2>
+<h2>Automatic Capital Allocation (3-Stock Focused)</h2>
 <div class="card">
 <div class="note">
-Enter your investment amount. The system selects stocks from the current Plan 2 Top 50 using Plan 2 ranking,
-maximum 3 stocks per sector, whole shares, and per-stock cap (₹1,500 for ₹20,000 capital).
+Enter your investment amount. Selects from current Plan 2 Top 50 by <b>High Momentum priority</b>,
+<b>skips WEAK trend stocks</b>, applies a <b>3-stock focused allocation</b> (e.g. 3 stocks, ₹6,666.67 equal base cap for ₹20,000)
+with max 1 per sector (2 for ₹50k+), and deploys leftover cash via a <b>top-up pass</b> (up to 1.25&times; equal cap) in whole shares.
 </div>
 <input id="autoCapital" type="number" min="1" step="100" value="20000" placeholder="Enter investment amount">
 <button onclick="runAutoAllocation()" style="padding:10px 18px;border:0;border-radius:6px;cursor:pointer;font-weight:bold;">
@@ -218,9 +219,12 @@ AUTO ALLOCATE
 <table>
 <thead>
 <tr>
+<th>Mom Rank</th>
 <th>Plan 2 Rank</th>
 <th>Stock</th>
 <th>Sector</th>
+<th>Trend</th>
+<th>1M %</th>
 <th>Price</th>
 <th>Shares</th>
 <th>Invested</th>
@@ -233,9 +237,9 @@ AUTO ALLOCATE
 </div>
 
 <!-- PRACTICAL ALLOCATION -->
-<h2>₹20,000 Practical Allocation</h2>
+<h2>₹20,000 Practical Allocation (3-Stock Focused)</h2>
 <div class="note">
-10 target stocks &bull; Maximum ₹1,500 per stock &bull; Maximum 3 per sector &bull; Whole shares only &bull; Plan 2 ranking unchanged
+High Momentum priority within Plan 2 Top 50 &bull; Skip WEAK trend &bull; 3 target stocks &bull; Equal ₹6,666.67 base cap + top-up up to ₹8,333.33 &bull; Max 1 per sector &bull; Whole shares only
 </div>
 <div class="card">
 <input id="allocationSearch" type="text" placeholder="Search stock..." onkeyup="renderAllocation()">
@@ -243,11 +247,13 @@ AUTO ALLOCATE
 <table>
 <thead>
 <tr>
+<th>Mom Rank</th>
 <th>Plan 2 Rank</th>
 <th>Stock</th>
 <th>Sector</th>
+<th>Trend</th>
+<th>1M %</th>
 <th>Price</th>
-<th>Cap</th>
 <th>Shares</th>
 <th>Invested</th>
 <th>Weight</th>
@@ -594,16 +600,21 @@ function renderAllocation(){
     const filtered = allocation.filter(row =>
         String(pick(row,["Stock","Symbol","Ticker"])).toLowerCase().includes(search)
     );
-    document.getElementById("allocationBody").innerHTML = filtered.map(row=>`<tr>
-        <td>${esc(pick(row,["Rank","ID Rank","Portfolio Rank"]))}</td>
-        <td><b>${esc(pick(row,["Stock","Symbol","Ticker"]))}</b></td>
-        <td>${esc(pick(row,["Sector"]) || "—")}</td>
-        <td>${money(pick(row,["Live Price","Price","Current Price"]))}</td>
-        <td>${money(pick(row,["Target Amount"]))}</td>
-        <td>${esc(pick(row,["Shares"]))}</td>
-        <td>${money(pick(row,["Invested Amount","Invested"]))}</td>
-        <td>${num(pick(row,["Weight %","Weight % of Capital"]))}%</td>
-    </tr>`).join("");
+    document.getElementById("allocationBody").innerHTML = filtered.map(row=>{
+        const m = resolveCurrentMetrics(row);
+        return `<tr>
+            <td>${esc(pick(row,["Momentum Rank"]) || "—")}</td>
+            <td>${esc(pick(row,["Rank","ID Rank","Portfolio Rank"]))}</td>
+            <td><b>${esc(pick(row,["Stock","Symbol","Ticker"]))}</b></td>
+            <td>${esc(pick(row,["Sector"]) || "—")}</td>
+            <td>${trendBadge(m.trend)}</td>
+            <td>${signedPctCell(m.r1m)}</td>
+            <td>${money(pick(row,["Live Price","Price","Current Price"]))}</td>
+            <td>${esc(pick(row,["Shares"]))}</td>
+            <td>${money(pick(row,["Invested Amount","Invested"]))}</td>
+            <td>${num(pick(row,["Weight %","Weight % of Capital"]))}%</td>
+        </tr>`;
+    }).join("");
 
     document.getElementById("allocationCount").textContent = allocation.length;
     const investedTotal = allocation.reduce(
@@ -662,22 +673,36 @@ function runAutoAllocation(){
 
     const stocks = top50.map(row=>{
         const stock = String(pick(row,["Stock","Symbol","Ticker"]) || "").trim();
-        return { ...row, Sector: sectorMap[stock.toUpperCase()] || "Other" };
+        const m = resolveCurrentMetrics(row);
+        return {
+            ...row,
+            Sector: sectorMap[stock.toUpperCase()] || "Other",
+            "Current Trend": m.trend,
+            "1M Return %": Number.isFinite(m.r1m) ? m.r1m : "",
+        };
     });
 
-    const result = calculateAutoAllocation(stocks, capital);
+    const result = calculateAutoAllocation(stocks, capital, {
+        sortBy: "momentum",
+        skipWeak: true,
+        enableTopUp: true,
+    });
     summary.innerHTML = `
         <b>Capital:</b> ${money(capital)} &nbsp;&nbsp;
-        <b>Max/Stock:</b> ${money(result.maxPerStock)} &nbsp;&nbsp;
-        <b>Target Stocks:</b> ${result.targetStocks} &nbsp;&nbsp;
-        <b>Selected:</b> ${result.stockCount} &nbsp;&nbsp;
-        <b>Invested:</b> ${money(result.invested)} &nbsp;&nbsp;
+        <b>Base Cap:</b> ${money(result.maxPerStock)} &nbsp;&nbsp;
+        <b>Top-Up Cap:</b> ${money(result.topupCap)} &nbsp;&nbsp;
+        <b>Selected:</b> ${result.stockCount}/${result.targetStocks} &nbsp;&nbsp;
+        <b>Skipped WEAK:</b> ${result.skippedWeak} &nbsp;&nbsp;
+        <b>Invested:</b> ${money(result.invested)} (${num(result.utilizationPct)}%) &nbsp;&nbsp;
         <b>Cash:</b> ${money(result.cash)}
     `;
     body.innerHTML = result.rows.map(row=>`<tr>
+        <td>${esc(row.momentumRank)}</td>
         <td>${esc(row.rank)}</td>
         <td><b>${esc(row.stock)}</b></td>
         <td>${esc(row.sector)}</td>
+        <td>${trendBadge(row.trend)}</td>
+        <td>${signedPctCell(row.ret1m)}</td>
         <td>${money(row.price)}</td>
         <td>${esc(row.shares)}</td>
         <td>${money(row.invested)}</td>
@@ -766,9 +791,11 @@ async function loadAI(){
         catch(e){ aiSummary = []; }
         renderAISummary();
         renderAI();
-        // Refresh Top 50 & Sector tables so fallback 20D % populates immediately if needed
+        // Refresh tables & auto allocation so fallback 20D % / Trend populates immediately
         renderTop50();
         renderSector();
+        renderAllocation();
+        runAutoAllocation();
     }catch(e){
         aiData = [];
         aiByStock = {};
