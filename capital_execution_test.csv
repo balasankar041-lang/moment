@@ -1,2 +1,2 @@
-Capital,Max Per Stock,Max Per Sector,Target Stock Count,Executable Stock Count,Invested,Cash Remaining,Status
-20000.0,1500.0,3,10,10,13058.9,6941.1,PASS
+Strategy,Capital,Base Cap Per Stock,TopUp Cap Per Stock,Max Per Sector,Target Stock Count,Executable Stock Count,Skipped WEAK Stocks,Invested,Cash Remaining,Utilization %,Status
+3-Stock Focused Option: High Momentum + Skip WEAK + Equal Cap + Top-Up,20000.0,6666.67,8333.33,1,3,3,3,19619.9,380.1,98.1,PASS
