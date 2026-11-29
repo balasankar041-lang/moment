@@ -115,6 +115,63 @@ th{ background:#eee; }
     background:#eee;
     color:#666;
 }
+.badge-em{
+    background:#e8f0fe;
+    color:#174ea6;
+}
+.rules-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));
+    gap:12px;
+    margin-bottom:14px;
+}
+.rule-box{
+    background:#f8f9fa;
+    border:1px solid #e0e0e0;
+    border-radius:8px;
+    padding:12px;
+    font-size:13px;
+    line-height:1.45;
+}
+.rule-box b{
+    display:block;
+    margin-bottom:4px;
+    color:#111;
+}
+.checklist{
+    list-style:none;
+    padding:0;
+    margin:10px 0 0;
+}
+.checklist li{
+    padding:7px 0;
+    border-bottom:1px solid #eee;
+    font-size:14px;
+}
+.checklist li:last-child{
+    border-bottom:none;
+}
+.checklist label{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    cursor:pointer;
+}
+.checklist input[type="checkbox"]{
+    width:auto;
+    max-width:none;
+    margin:3px 0 0;
+    transform:scale(1.15);
+}
+.btn-secondary{
+    padding:7px 12px;
+    border:1px solid #ccc;
+    border-radius:6px;
+    background:#fff;
+    cursor:pointer;
+    font-size:12px;
+    margin-top:10px;
+}
 </style>
 </head>
 <body>
@@ -130,6 +187,7 @@ Status: Loading dashboard data...
 <div class="summary">
 <div class="box">Plan 2 Top 50<b id="top50Count">0</b></div>
 <div class="box">Current Trend UP<b id="trendUpCount">0</b></div>
+<div class="box">Emerging Radar<b id="emergingCount">0</b></div>
 <div class="box">Sector Stocks<b id="sectorCount">0</b></div>
 <div class="box">Allocation Stocks<b id="allocationCount">0</b></div>
 <div class="box">Capital<b id="capitalDisplay">₹20,000</b></div>
@@ -164,6 +222,8 @@ Momentum 12-2 (Plan 2 ranking signal) shown alongside live 1M %, 3M %, and Curre
 <th>Momentum 12-2</th>
 <th>1M %</th>
 <th>3M %</th>
+<th>50 DMA</th>
+<th>Stop-Loss</th>
 <th>Trend</th>
 <th>ID</th>
 <th>Signal</th>
@@ -229,8 +289,10 @@ AUTO ALLOCATE
 <th>Trend</th>
 <th>1M %</th>
 <th>Price</th>
+<th>Stop-Loss</th>
 <th>Shares</th>
 <th>Invested</th>
+<th>Max Risk</th>
 <th>Weight</th>
 </tr>
 </thead>
@@ -257,12 +319,79 @@ High Momentum priority within Plan 2 Top 50 &bull; Skip WEAK trend &bull; 3 targ
 <th>Trend</th>
 <th>1M %</th>
 <th>Price</th>
+<th>Stop-Loss</th>
 <th>Shares</th>
 <th>Invested</th>
+<th>Max Risk</th>
 <th>Weight</th>
 </tr>
 </thead>
 <tbody id="allocationBody"></tbody>
+</table>
+</div>
+</div>
+
+<!-- REBALANCE RULES & CHECKLIST -->
+<h2>3-Stock Rebalance Rules &amp; Execution Checklist</h2>
+<div class="note">
+Built to protect a concentrated 3-stock portfolio while avoiding unnecessary brokerage, DP charges, and 20% STCG tax.
+</div>
+<div class="card">
+<div class="rules-grid">
+<div class="rule-box">
+<b>1. Review Schedule</b>
+Full rebalance once a month (1st trading day). Quick 2-minute check every Friday after 6:15 PM IST for Stop-Loss or WEAK trend breaks.
+</div>
+<div class="rule-box">
+<b>2. Exit Rules (Sell Only If)</b>
+Exit a holding ONLY if: (a) Signal turns <b>SELL</b>, (b) Trend turns <b>WEAK</b>, or (c) Closing price breaks its <b>Stop-Loss</b> level.
+</div>
+<div class="rule-box">
+<b>3. Hold Buffer (Anti-Churn)</b>
+Do NOT sell an existing winner just because its Mom Rank slips slightly (e.g. #2 to #9) if it stays in Top 50 with UP/PULLBACK trend.
+</div>
+<div class="rule-box">
+<b>4. Entry &amp; GTT Stop-Loss</b>
+Replace any exited slot with the top non-WEAK Momentum stock from a different sector (max 1/sector). Place a broker <b>GTT Stop-Loss</b> right after buying.
+</div>
+</div>
+<div class="note"><b>Monthly Execution Checklist (<span id="checklistMonth">Current Month</span>)</b></div>
+<ul class="checklist" id="rebalanceChecklist">
+<li><label><input type="checkbox" data-chk="chk1" onchange="saveChecklist()"> <span>Checked Status Bar is green &amp; latest Run Date is today.</span></label></li>
+<li><label><input type="checkbox" data-chk="chk2" onchange="saveChecklist()"> <span>Checked current holdings for <b>SELL</b> signal, <b>WEAK</b> trend, or <b>Stop-Loss</b> breach.</span></label></li>
+<li><label><input type="checkbox" data-chk="chk3" onchange="saveChecklist()"> <span>Verified new replacement picks in <b>Deep Stock Research</b> (Risk Flags &amp; Confidence).</span></label></li>
+<li><label><input type="checkbox" data-chk="chk4" onchange="saveChecklist()"> <span>Confirmed max 1 stock per sector and whole-share quantity in <b>AUTO ALLOCATE</b>.</span></label></li>
+<li><label><input type="checkbox" data-chk="chk5" onchange="saveChecklist()"> <span>Placed manual broker orders &amp; set/updated <b>GTT Stop-Loss</b> for all 3 stocks.</span></label></li>
+</ul>
+<button type="button" class="btn-secondary" onclick="resetChecklist()">Reset Checklist</button>
+</div>
+
+<!-- EMERGING MOMENTUM WATCHLIST -->
+<h2>Emerging Momentum Watchlist (Early Breakout Radar)</h2>
+<div class="note">
+Nifty 500 stocks currently <b>outside Plan 2 Top 50</b> showing strong early acceleration: Trend <b>UP</b>, 1M &ge; +8%, 3M &ge; +15%. Watchlist only (not auto-allocated).
+</div>
+<div class="card">
+<input id="emergingSearch" type="text" placeholder="Search emerging breakout stock..." onkeyup="renderEmerging()">
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Radar Rank</th>
+<th>Mom Rank</th>
+<th>Stock</th>
+<th>Price</th>
+<th>1M %</th>
+<th>3M %</th>
+<th>50 DMA</th>
+<th>Stop-Loss</th>
+<th>Breakout Score</th>
+<th>Current Status</th>
+</tr>
+</thead>
+<tbody id="emergingBody">
+<tr><td colspan="10">Loading Emerging Momentum Watchlist...</td></tr>
+</tbody>
 </table>
 </div>
 </div>
@@ -608,6 +737,8 @@ const DEFAULT_CAPITAL = 20000;
 let activeDataSource = "GitHub Pages";
 
 let top50 = [];
+let allRanking = [];
+let emergingList = [];
 let sectorTop50 = [];
 let allocation = [];
 let signals = [];
@@ -615,6 +746,7 @@ let aiData = [];
 let aiSummary = [];
 let researchData = [];
 let aiByStock = {};
+let top50ByStock = {};
 
 function esc(value){
     return String((value === null || value === undefined ? "" : value))
@@ -686,6 +818,49 @@ function trendBadge(trend){
     if(t === "PULLBACK") return `<span class="badge badge-pullback">PULLBACK</span>`;
     if(t === "WEAK") return `<span class="badge badge-weak">WEAK</span>`;
     return `<span class="badge badge-na">${esc(t)}</span>`;
+}
+
+function computeStopLoss(priceVal, dma50Val){
+    const price = parseFiniteNum(priceVal);
+    const dma50 = parseFiniteNum(dma50Val);
+    if(!Number.isFinite(price) || price <= 0){
+        return { sl: NaN, pct: NaN, basis: "" };
+    }
+    const hardFloor = price * 0.88; // Max -12% risk cap
+    const tightCap = price * 0.93;  // Min -7% buffer to avoid daily noise
+    let sl;
+    let basis;
+    if(Number.isFinite(dma50) && dma50 > 0){
+        if(dma50 < price){
+            sl = Math.max(hardFloor, Math.min(dma50, tightCap));
+            basis = (sl === hardFloor) ? "-12% cap" : (sl === tightCap ? "-7% buf" : "50 DMA");
+        } else {
+            sl = price * 0.92;
+            basis = "-8% stop";
+        }
+    } else {
+        sl = price * 0.90;
+        basis = "-10% stop";
+    }
+    sl = Number(sl.toFixed(2));
+    const pct = Number(((sl / price - 1) * 100).toFixed(1));
+    return { sl, pct, basis };
+}
+
+function stopLossCell(priceVal, dma50Val){
+    const info = computeStopLoss(priceVal, dma50Val);
+    if(!Number.isFinite(info.sl)) return "—";
+    return `<span class="neg">${money(info.sl)}</span> <small style="color:#666;">(${info.pct.toFixed(1)}%)</small>`;
+}
+
+function getRowDma50(row){
+    let dma = parseFiniteNum(pick(row, ["50 DMA", "DMA 50", "50DMA"]));
+    if(!Number.isFinite(dma)){
+        const sym = String(pick(row, ["Stock", "Symbol", "Ticker"])).trim().toUpperCase();
+        const ref = top50ByStock[sym];
+        if(ref) dma = parseFiniteNum(pick(ref, ["50 DMA", "DMA 50", "50DMA"]));
+    }
+    return dma;
 }
 
 function pick(row, names){
@@ -849,6 +1024,8 @@ function renderTop50(){
             <td>${esc(momentum)}</td>
             <td>${signedPctCell(m.r1m)}</td>
             <td>${signedPctCell(m.r3m)}</td>
+            <td>${Number.isFinite(parseFiniteNum(pick(row,["50 DMA"]))) ? money(pick(row,["50 DMA"])) : "—"}</td>
+            <td>${stopLossCell(price, pick(row,["50 DMA"]))}</td>
             <td>${trendBadge(m.trend)}</td>
             <td>${num(id,4)}</td>
             <td>${esc(signal)}</td>
@@ -894,6 +1071,13 @@ function renderAllocation(){
     );
     document.getElementById("allocationBody").innerHTML = filtered.map(row=>{
         const m = resolveCurrentMetrics(row);
+        const px = parseFiniteNum(pick(row,["Live Price","Price","Current Price"]));
+        const sh = parseFiniteNum(pick(row,["Shares"])) || 0;
+        const dma50 = getRowDma50(row);
+        const slInfo = computeStopLoss(px, dma50);
+        const maxRisk = (Number.isFinite(px) && Number.isFinite(slInfo.sl) && sh > 0)
+            ? Math.max(0, (px - slInfo.sl) * sh)
+            : NaN;
         return `<tr>
             <td>${esc(pick(row,["Momentum Rank"]) || "—")}</td>
             <td>${esc(pick(row,["Rank","ID Rank","Portfolio Rank"]))}</td>
@@ -901,9 +1085,11 @@ function renderAllocation(){
             <td>${esc(pick(row,["Sector"]) || "—")}</td>
             <td>${trendBadge(m.trend)}</td>
             <td>${signedPctCell(m.r1m)}</td>
-            <td>${money(pick(row,["Live Price","Price","Current Price"]))}</td>
+            <td>${money(px)}</td>
+            <td>${stopLossCell(px, dma50)}</td>
             <td>${esc(pick(row,["Shares"]))}</td>
             <td>${money(pick(row,["Invested Amount","Invested"]))}</td>
+            <td>${Number.isFinite(maxRisk) ? '<span class="neg">' + money(maxRisk) + '</span>' : "—"}</td>
             <td>${num(pick(row,["Weight %","Weight % of Capital"]))}%</td>
         </tr>`;
     }).join("");
@@ -997,6 +1183,30 @@ async function runAutoAllocation(){
             enableTopUp: true,
         });
 
+        let totalMaxRisk = 0;
+        const rowsHtml = result.rows.map(row=>{
+            const ref = top50ByStock[String(row.stock || "").trim().toUpperCase()] || {};
+            const dma50 = parseFiniteNum(pick(ref, ["50 DMA", "DMA 50", "50DMA"]));
+            const slInfo = computeStopLoss(row.price, dma50);
+            const maxRisk = Number.isFinite(slInfo.sl) ? Math.max(0, (row.price - slInfo.sl) * row.shares) : 0;
+            totalMaxRisk += maxRisk;
+            return `<tr>
+                <td>${esc(row.momentumRank)}</td>
+                <td>${esc(row.rank)}</td>
+                <td><b>${esc(row.stock)}</b></td>
+                <td>${esc(row.sector)}</td>
+                <td>${trendBadge(row.trend)}</td>
+                <td>${signedPctCell(row.ret1m)}</td>
+                <td>${money(row.price)}</td>
+                <td>${stopLossCell(row.price, dma50)}</td>
+                <td>${esc(row.shares)}</td>
+                <td>${money(row.invested)}</td>
+                <td><span class="neg">${money(maxRisk)}</span></td>
+                <td>${num(row.weight)}%</td>
+            </tr>`;
+        }).join("");
+        const riskPct = capital > 0 ? ((totalMaxRisk / capital) * 100) : 0;
+
         summary.innerHTML = `
             <b>Capital:</b> ${money(capital)} &nbsp;&nbsp;
             <b>Base Cap:</b> ${money(result.maxPerStock)} &nbsp;&nbsp;
@@ -1004,20 +1214,10 @@ async function runAutoAllocation(){
             <b>Selected:</b> ${result.stockCount}/${result.targetStocks} &nbsp;&nbsp;
             <b>Skipped WEAK:</b> ${result.skippedWeak} &nbsp;&nbsp;
             <b>Invested:</b> ${money(result.invested)} (${num(result.utilizationPct)}%) &nbsp;&nbsp;
-            <b>Cash:</b> ${money(result.cash)}
+            <b>Cash:</b> ${money(result.cash)} &nbsp;&nbsp;
+            <b>Max SL Risk:</b> <span class="neg">${money(totalMaxRisk)} (${riskPct.toFixed(1)}%)</span>
         `;
-        body.innerHTML = result.rows.map(row=>`<tr>
-            <td>${esc(row.momentumRank)}</td>
-            <td>${esc(row.rank)}</td>
-            <td><b>${esc(row.stock)}</b></td>
-            <td>${esc(row.sector)}</td>
-            <td>${trendBadge(row.trend)}</td>
-            <td>${signedPctCell(row.ret1m)}</td>
-            <td>${money(row.price)}</td>
-            <td>${esc(row.shares)}</td>
-            <td>${money(row.invested)}</td>
-            <td>${num(row.weight)}%</td>
-        </tr>`).join("");
+        body.innerHTML = rowsHtml;
         if(result.rows.length === 0){
             summary.innerHTML += '<br><span class="neg">No affordable stocks found within base cap (' + money(result.maxPerStock) + '). Try a higher capital amount.</span>';
         }
@@ -1161,6 +1361,120 @@ function setStatusBar(type, htmlMsg){
     bar.innerHTML = htmlMsg;
 }
 
+function buildEmergingFromRanking(rows){
+    if(!rows || !rows.length) return [];
+    const list = [];
+    for(let i = 0; i < rows.length; i++){
+        const r = rows[i];
+        const sig = String(pick(r, ["Portfolio Signal", "Signal"]) || "").trim().toUpperCase();
+        if(sig === "BUY" || sig === "HOLD") continue;
+
+        const trend = String(pick(r, ["Current Trend", "Trend"]) || "").trim().toUpperCase();
+        const r1m = parseFiniteNum(pick(r, ["1M Return %", "20D Return %"]));
+        const r3m = parseFiniteNum(pick(r, ["3M Return %"]));
+        const price = parseFiniteNum(pick(r, ["Live Price", "Price"]));
+        const dma50 = parseFiniteNum(pick(r, ["50 DMA"]));
+
+        if(trend !== "UP") continue;
+        if(!Number.isFinite(r1m) || r1m < 8) continue;
+        if(!Number.isFinite(r3m) || r3m < 15) continue;
+        if(!Number.isFinite(price) || price <= 0) continue;
+
+        const score = Number((r1m * 0.6 + r3m * 0.4).toFixed(2));
+        list.push({
+            momRank: pick(r, ["Momentum Rank"]),
+            stock: pick(r, ["Stock", "Symbol", "Ticker"]),
+            price,
+            r1m,
+            r3m,
+            dma50,
+            score,
+            status: sig || "WAIT",
+        });
+    }
+    list.sort((a, b) => (b.score - a.score) || (Number(a.momRank || 999) - Number(b.momRank || 999)));
+    return list.slice(0, 20);
+}
+
+function renderEmerging(){
+    const q = String((document.getElementById("emergingSearch") ? document.getElementById("emergingSearch").value : "") || "").toLowerCase();
+    const el = document.getElementById("emergingBody");
+    const cntEl = document.getElementById("emergingCount");
+    if(cntEl) cntEl.textContent = emergingList.length;
+
+    const filtered = emergingList.filter(item =>
+        String(item.stock || "").toLowerCase().includes(q)
+    );
+    if(!filtered.length){
+        el.innerHTML = '<tr><td colspan="10">No matching emerging breakout stocks (Trend UP, 1M &ge; +8%, 3M &ge; +15%).</td></tr>';
+        return;
+    }
+    el.innerHTML = filtered.map((item, idx) => `<tr>
+        <td>${idx + 1}</td>
+        <td>${esc(item.momRank)}</td>
+        <td><b>${esc(item.stock)}</b></td>
+        <td>${money(item.price)}</td>
+        <td>${signedPctCell(item.r1m)}</td>
+        <td>${signedPctCell(item.r3m)}</td>
+        <td>${Number.isFinite(item.dma50) ? money(item.dma50) : "—"}</td>
+        <td>${stopLossCell(item.price, item.dma50)}</td>
+        <td><span class="badge badge-em">${item.score.toFixed(1)}</span></td>
+        <td>${esc(item.status)}</td>
+    </tr>`).join("");
+}
+
+async function loadEmerging(){
+    try{
+        allRanking = await loadCSV("live_plan2_ranking.csv");
+        emergingList = buildEmergingFromRanking(allRanking);
+        renderEmerging();
+    }catch(e){
+        allRanking = [];
+        emergingList = [];
+        const cntEl = document.getElementById("emergingCount");
+        if(cntEl) cntEl.textContent = "0";
+        const el = document.getElementById("emergingBody");
+        if(el) el.innerHTML = '<tr><td colspan="10">Emerging Watchlist unavailable (live_plan2_ranking.csv could not be loaded).</td></tr>';
+    }
+}
+
+function getChecklistStorageKey(){
+    const d = new Date();
+    const ym = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    const lbl = document.getElementById("checklistMonth");
+    if(lbl) lbl.textContent = ym;
+    return "plan2_rebalance_chk_" + ym;
+}
+
+function loadChecklist(){
+    try{
+        const key = getChecklistStorageKey();
+        const saved = JSON.parse(localStorage.getItem(key) || "{}");
+        document.querySelectorAll("#rebalanceChecklist input[type='checkbox']").forEach(cb => {
+            const k = cb.getAttribute("data-chk");
+            cb.checked = Boolean(saved[k]);
+        });
+    }catch(e){}
+}
+
+function saveChecklist(){
+    try{
+        const key = getChecklistStorageKey();
+        const data = {};
+        document.querySelectorAll("#rebalanceChecklist input[type='checkbox']").forEach(cb => {
+            data[cb.getAttribute("data-chk")] = cb.checked;
+        });
+        localStorage.setItem(key, JSON.stringify(data));
+    }catch(e){}
+}
+
+function resetChecklist(){
+    document.querySelectorAll("#rebalanceChecklist input[type='checkbox']").forEach(cb => {
+        cb.checked = false;
+    });
+    saveChecklist();
+}
+
 async function loadDashboard(){
     const errors = [];
     setStatusBar("info", "Status: Fetching live CSV data...");
@@ -1173,6 +1487,11 @@ async function loadDashboard(){
         ]);
 
         top50 = t50;
+        top50ByStock = {};
+        top50.forEach(r => {
+            const sym = String(pick(r, ["Stock", "Symbol", "Ticker"])).trim().toUpperCase();
+            if(sym) top50ByStock[sym] = r;
+        });
         sectorTop50 = sec50;
         allocation = alloc;
         signals = sigs;
@@ -1200,13 +1519,14 @@ async function loadDashboard(){
             );
         }
 
-        await Promise.all([loadAI(), loadResearch()]);
+        await Promise.all([loadAI(), loadResearch(), loadEmerging()]);
     }catch(error){
         console.error("Dashboard error:", error);
         setStatusBar("err", `<b>Dashboard Script Error:</b> ${esc(error && error.message ? error.message : error)}`);
     }
 }
 
+loadChecklist();
 loadDashboard();
 setInterval(loadDashboard, 5 * 60 * 1000);
 </script>
