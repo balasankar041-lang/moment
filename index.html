@@ -123,6 +123,9 @@ th{ background:#eee; }
 <div class="note">
 Nifty 500 &bull; Momentum 12-2 + ID + Current Trend &bull; Monthly strategy &bull; Manual broker execution
 </div>
+<div id="liveStatusBar" class="card" style="padding:12px 16px;border-left:4px solid #1a73e8;background:#e8f0fe;color:#174ea6;font-size:14px;">
+Status: Loading dashboard data...
+</div>
 
 <div class="summary">
 <div class="box">Plan 2 Top 50<b id="top50Count">0</b></div>
@@ -133,7 +136,6 @@ Nifty 500 &bull; Momentum 12-2 + ID + Current Trend &bull; Monthly strategy &bul
 <div class="box">Invested<b id="invested">₹0</b></div>
 <div class="box">Cash<b id="cash">₹20,000</b></div>
 </div>
-<div id="loadStatusBanner" class="card" style="display:none;border-left:4px solid #c5221f;background:#fce8e6;color:#7a1412;"></div>
 
 <!-- PLAN 2 TOP 50 -->
 <h2>Plan 2 Current Top 50</h2>
@@ -601,7 +603,9 @@ function calculateAutoAllocation(stocks, capital, options = {}) {
 
 
 const BASE = "./";
+const RAW_BASE = "https://raw.githubusercontent.com/balasankar041-lang/moment/main/";
 const DEFAULT_CAPITAL = 20000;
+let activeDataSource = "GitHub Pages";
 
 let top50 = [];
 let sectorTop50 = [];
@@ -613,7 +617,7 @@ let researchData = [];
 let aiByStock = {};
 
 function esc(value){
-    return String(value ?? "")
+    return String((value === null || value === undefined ? "" : value))
         .replace(/&/g,"&amp;")
         .replace(/</g,"&lt;")
         .replace(/>/g,"&gt;")
@@ -621,7 +625,7 @@ function esc(value){
 }
 
 function money(value){
-    const n = Number(String(value ?? "").replace(/₹/g,"").replace(/,/g,"").trim() || 0);
+    const n = Number(String((value === null || value === undefined ? "" : value)).replace(/₹/g,"").replace(/,/g,"").trim() || 0);
     return "₹" + (Number.isFinite(n) ? n : 0).toLocaleString("en-IN",{
         minimumFractionDigits:2,
         maximumFractionDigits:2
@@ -630,7 +634,7 @@ function money(value){
 
 function num(value, maxDigits=2){
     const n = Number(
-        String(value ?? "")
+        String((value === null || value === undefined ? "" : value))
             .replace(/₹/g,"")
             .replace(/,/g,"")
             .replace(/%/g,"")
@@ -712,7 +716,7 @@ function momentumPercent(row){
 }
 
 function hasRealRiskFlag(text){
-    const x = String(text ?? "").trim().toLowerCase();
+    const x = String((text === null || text === undefined ? "" : text)).trim().toLowerCase();
     if(!x) return false;
     return !(
         x === "none" ||
@@ -725,7 +729,7 @@ function hasRealRiskFlag(text){
 }
 
 function parseCSV(text){
-    const clean = String(text ?? "").replace(/^\uFEFF/, "");
+    const clean = String((text === null || text === undefined ? "" : text)).replace(/^\uFEFF/, "");
     if(!clean.trim()) return [];
     const rows = [];
     let row = [];
@@ -773,20 +777,43 @@ function parseCSV(text){
     const headers = rows[0].map(h => h.trim());
     return rows.slice(1).map(values => {
         const obj = {};
-        headers.forEach((h, idx) => { obj[h] = values[idx] ?? ""; });
+        headers.forEach((h, idx) => { obj[h] = (values[idx] === undefined ? "" : values[idx]); });
         return obj;
     });
 }
 
 async function loadCSV(file){
-    const response = await fetch(BASE + file + "?t=" + Date.now());
-    if(!response.ok) throw new Error(file + " HTTP " + response.status);
-    return parseCSV(await response.text());
+    const bust = "?t=" + Date.now();
+    let localErr = "";
+    try{
+        const res = await fetch(BASE + file + bust, { cache: "no-store" });
+        if(res.ok){
+            const txt = await res.text();
+            if(txt && txt.trim() && !txt.trim().toLowerCase().startsWith("<!doctype")){
+                activeDataSource = "GitHub Pages";
+                return parseCSV(txt);
+            }
+            localErr = "empty/HTML response";
+        } else {
+            localErr = "HTTP " + res.status;
+        }
+    }catch(e){
+        localErr = (e && e.message) ? e.message : String(e);
+    }
+
+    // Fallback to raw GitHub main branch (bypasses GitHub Pages build/cache delay)
+    const rawRes = await fetch(RAW_BASE + file + bust, { cache: "no-store" });
+    if(!rawRes.ok){
+        throw new Error(file + " missing on Pages (" + localErr + ") & main branch (HTTP " + rawRes.status + ")");
+    }
+    const rawTxt = await rawRes.text();
+    activeDataSource = "GitHub Raw (main)";
+    return parseCSV(rawTxt);
 }
 
 function renderTop50(){
     const search = document.getElementById("top50Search").value.toLowerCase();
-    const trendMode = document.getElementById("trendFilter")?.value || "ALL";
+    const trendMode = (document.getElementById("trendFilter") ? document.getElementById("trendFilter").value : "ALL") || "ALL";
 
     let upCount = 0;
     const enriched = top50.map(row=>{
@@ -893,8 +920,8 @@ function renderSignals(){
     document.getElementById("signalBody").innerHTML = signals.slice().reverse().slice(0, 200).map(row=>{
         const date = pick(row,["Run Date","Date","date"]);
         const stock = pick(row,["Stock","Symbol","Ticker"]);
-        const signal = String(pick(row,["Portfolio Signal","Signal"]) ?? "").trim().toUpperCase();
-        let reason = String(pick(row,["Sell Reason","Buy Reason","Reason","Message"]) ?? "").trim();
+        const signal = String((pick(row,["Portfolio Signal","Signal"]) || "")).trim().toUpperCase();
+        let reason = String((pick(row,["Sell Reason","Buy Reason","Reason","Message"]) || "")).trim();
         if(!reason){
             const mr = pick(row,["Momentum Rank"]);
             const ir = pick(row,["ID Rank"]);
@@ -919,7 +946,7 @@ async function runAutoAllocation(){
     const body = document.getElementById("autoAllocationBody");
     try{
         const rawVal = document.getElementById("autoCapital").value;
-        const capital = Number(String(rawVal ?? "").replace(/₹/g,"").replace(/,/g,"").trim());
+        const capital = Number(String((rawVal === null || rawVal === undefined ? "" : rawVal)).replace(/₹/g,"").replace(/,/g,"").trim());
 
         if(!Number.isFinite(capital) || capital <= 0){
             summary.innerHTML = '<span class="neg">Enter a valid investment amount (e.g. 20000).</span>';
@@ -1002,7 +1029,7 @@ async function runAutoAllocation(){
 }
 
 function renderAI(){
-    const q = String(document.getElementById("aiSearch")?.value || "").toLowerCase();
+    const q = String((document.getElementById("aiSearch") ? document.getElementById("aiSearch").value : "") || "").toLowerCase();
     const rows = aiData.filter(r =>
         String(pick(r,["Stock","Symbol","Ticker"])).toLowerCase().includes(q)
     );
@@ -1028,7 +1055,7 @@ function renderAI(){
 function renderAISummary(){
     const r = aiSummary[0] || {};
     const pct = (v)=>{
-        const n = Number(String(v ?? "").replace(/[^0-9.+-]/g,""));
+        const n = Number(String((v === null || v === undefined ? "" : v)).replace(/[^0-9.+-]/g,""));
         return Number.isFinite(n) ? n.toFixed(2) : "N/A";
     };
     const m20 = Number(String(pick(r,["Market 20D %"]) || "").replace(/[^0-9.+-]/g,""));
@@ -1048,7 +1075,7 @@ function renderAISummary(){
 }
 
 function renderResearch(){
-    const q = String(document.getElementById("researchSearch")?.value || "").toLowerCase();
+    const q = String((document.getElementById("researchSearch") ? document.getElementById("researchSearch").value : "") || "").toLowerCase();
     const rows = researchData.filter(r =>
         String(pick(r,["Stock","stock"])).toLowerCase().includes(q)
     );
@@ -1115,9 +1142,28 @@ async function loadCSVSafe(file, errors){
     }
 }
 
+function setStatusBar(type, htmlMsg){
+    const bar = document.getElementById("liveStatusBar");
+    if(!bar) return;
+    if(type === "ok"){
+        bar.style.borderLeftColor = "#137333";
+        bar.style.background = "#e6f4ea";
+        bar.style.color = "#0d652d";
+    } else if(type === "err"){
+        bar.style.borderLeftColor = "#c5221f";
+        bar.style.background = "#fce8e6";
+        bar.style.color = "#7a1412";
+    } else {
+        bar.style.borderLeftColor = "#1a73e8";
+        bar.style.background = "#e8f0fe";
+        bar.style.color = "#174ea6";
+    }
+    bar.innerHTML = htmlMsg;
+}
+
 async function loadDashboard(){
-    const banner = document.getElementById("loadStatusBanner");
     const errors = [];
+    setStatusBar("info", "Status: Fetching live CSV data...");
     try{
         const [t50, sec50, alloc, sigs] = await Promise.all([
             loadCSVSafe("live_plan2_top50.csv", errors),
@@ -1125,16 +1171,6 @@ async function loadDashboard(){
             loadCSVSafe("capital_auto_allocation.csv", errors),
             loadCSVSafe("signal_history.csv", errors),
         ]);
-
-        if(banner){
-            if(errors.length > 0){
-                banner.style.display = "block";
-                banner.innerHTML = `<b>CSV Load Issue:</b> ${esc(errors.join(" | "))}<br><small>Check that the latest GitHub Action pushed the CSV files to the <b>main</b> branch root and wait 1-2 minutes for GitHub Pages to publish.</small>`;
-            } else {
-                banner.style.display = "none";
-                banner.innerHTML = "";
-            }
-        }
 
         top50 = t50;
         sectorTop50 = sec50;
@@ -1147,13 +1183,27 @@ async function loadDashboard(){
         renderSignals();
         await runAutoAllocation();
 
+        if(errors.length > 0 || top50.length === 0){
+            const errText = errors.length ? errors.join(" | ") : "live_plan2_top50.csv loaded 0 rows";
+            setStatusBar(
+                "err",
+                `<b>Data Not Found in GitHub Repo:</b> ${esc(errText)}<br>` +
+                `<small>Fix: Enable <b>Settings &rarr; Actions &rarr; General &rarr; Read and write permissions</b> and ensure your workflow commits &amp; pushes <code>*.csv</code> to the <b>main</b> branch root.</small>`
+            );
+        } else {
+            const latestDate = signals.length ? pick(signals[signals.length - 1], ["Run Date", "Date", "date"]) : "";
+            setStatusBar(
+                "ok",
+                `<b>Live Data Loaded:</b> ${top50.length} Top-50 stocks &bull; ${allocation.length} allocated stocks` +
+                (latestDate ? ` &bull; Latest Run: <b>${esc(latestDate)}</b>` : "") +
+                ` &bull; Source: ${esc(activeDataSource)}`
+            );
+        }
+
         await Promise.all([loadAI(), loadResearch()]);
     }catch(error){
         console.error("Dashboard error:", error);
-        if(banner){
-            banner.style.display = "block";
-            banner.innerHTML = `<b>Dashboard Error:</b> ${esc(error && error.message ? error.message : error)}`;
-        }
+        setStatusBar("err", `<b>Dashboard Script Error:</b> ${esc(error && error.message ? error.message : error)}`);
     }
 }
 
