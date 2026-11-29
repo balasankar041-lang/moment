@@ -133,6 +133,7 @@ Nifty 500 &bull; Momentum 12-2 + ID + Current Trend &bull; Monthly strategy &bul
 <div class="box">Invested<b id="invested">₹0</b></div>
 <div class="box">Cash<b id="cash">₹20,000</b></div>
 </div>
+<div id="loadStatusBanner" class="card" style="display:none;border-left:4px solid #c5221f;background:#fce8e6;color:#7a1412;"></div>
 
 <!-- PLAN 2 TOP 50 -->
 <h2>Plan 2 Current Top 50</h2>
@@ -173,3 +174,991 @@ Momentum 12-2 (Plan 2 ranking signal) shown alongside live 1M %, 3M %, and Curre
 </div>
 
 <!-- SECTOR-WISE TOP 50 -->
+<h2>Sector-wise Plan 2 Top 50</h2>
+<div class="note">
+Same Plan 2 Top 50 stocks &bull; Sector classification only &bull; No stocks added or removed &bull; Original Plan 2 ranking unchanged
+</div>
+<div class="card">
+<input id="sectorSearch" type="text" placeholder="Search stock or sector..." onkeyup="renderSector()">
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Plan 2 Rank</th>
+<th>Stock</th>
+<th>Sector</th>
+<th>Sector Rank</th>
+<th>Sector Count</th>
+<th>Price</th>
+<th>Momentum 12-2</th>
+<th>1M %</th>
+<th>3M %</th>
+<th>Trend</th>
+<th>ID</th>
+<th>Signal</th>
+</tr>
+</thead>
+<tbody id="sectorBody"></tbody>
+</table>
+</div>
+</div>
+
+<!-- AUTOMATIC CAPITAL ALLOCATION -->
+<h2>Automatic Capital Allocation (3-Stock Focused)</h2>
+<div class="card">
+<div class="note">
+Enter your investment amount. Selects from current Plan 2 Top 50 by <b>High Momentum priority</b>,
+<b>skips WEAK trend stocks</b>, applies a <b>3-stock focused allocation</b> (e.g. 3 stocks, ₹6,666.67 equal base cap for ₹20,000)
+with max 1 per sector (2 for ₹50k+), and deploys leftover cash via a <b>top-up pass</b> (up to 1.25&times; equal cap) in whole shares.
+</div>
+<input id="autoCapital" type="number" min="1" step="100" value="20000" placeholder="Enter investment amount" onkeydown="if(event.key==='Enter'){event.preventDefault();runAutoAllocation();}">
+<button id="autoAllocateBtn" type="button" onclick="runAutoAllocation()" style="padding:10px 18px;border:0;border-radius:6px;cursor:pointer;font-weight:bold;background:#1a73e8;color:white;">
+AUTO ALLOCATE
+</button>
+<div id="autoSummary" style="margin-top:15px;"></div>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Mom Rank</th>
+<th>Plan 2 Rank</th>
+<th>Stock</th>
+<th>Sector</th>
+<th>Trend</th>
+<th>1M %</th>
+<th>Price</th>
+<th>Shares</th>
+<th>Invested</th>
+<th>Weight</th>
+</tr>
+</thead>
+<tbody id="autoAllocationBody"></tbody>
+</table>
+</div>
+</div>
+
+<!-- PRACTICAL ALLOCATION -->
+<h2>₹20,000 Practical Allocation (3-Stock Focused)</h2>
+<div class="note">
+High Momentum priority within Plan 2 Top 50 &bull; Skip WEAK trend &bull; 3 target stocks &bull; Equal ₹6,666.67 base cap + top-up up to ₹8,333.33 &bull; Max 1 per sector &bull; Whole shares only
+</div>
+<div class="card">
+<input id="allocationSearch" type="text" placeholder="Search stock..." onkeyup="renderAllocation()">
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Mom Rank</th>
+<th>Plan 2 Rank</th>
+<th>Stock</th>
+<th>Sector</th>
+<th>Trend</th>
+<th>1M %</th>
+<th>Price</th>
+<th>Shares</th>
+<th>Invested</th>
+<th>Weight</th>
+</tr>
+</thead>
+<tbody id="allocationBody"></tbody>
+</table>
+</div>
+</div>
+
+<!-- SIGNAL HISTORY -->
+<h2>Signal History</h2>
+<div class="card">
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Stock</th>
+<th>Signal</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody id="signalBody"></tbody>
+</table>
+</div>
+</div>
+
+<!-- ADVANCED MARKET INTELLIGENCE -->
+<h2>AI / Market Intelligence</h2>
+<div class="note">
+Evidence-based market intelligence &bull; Plan 2 ranking unchanged &bull; AI layer does not change allocation
+</div>
+<div class="summary">
+<div class="box">Stocks Analysed<b id="aiCount">0</b></div>
+<div class="box">Risk Flags<b id="aiRiskCount">0</b></div>
+<div class="box">Market View<b id="aiMarketView">Loading...</b></div>
+</div>
+<div class="card">
+<div class="note"><b>Market Summary</b></div>
+<div id="aiMarketSummary" style="margin-top:8px;white-space:normal">Loading market intelligence...</div>
+<input id="aiSearch" type="text" placeholder="Search AI stock analysis..." onkeyup="renderAI()">
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Plan 2 Rank</th>
+<th>Stock</th>
+<th>Momentum %</th>
+<th>1D %</th>
+<th>5D %</th>
+<th>20D %</th>
+<th>AI View</th>
+<th>Why Selected</th>
+<th>Risk Flags</th>
+<th>Confidence</th>
+<th>Explanation</th>
+</tr>
+</thead>
+<tbody id="aiBody">
+<tr><td colspan="11">Loading AI / Market Intelligence...</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<!-- FULL AI STOCK RESEARCH -->
+<h2>Deep Stock Research (Groq AI)</h2>
+<div class="note">
+Optional evidence-first research from stock_research_ai.csv &bull; Does not change Plan 2 ranking or allocation
+</div>
+<div class="card">
+<input id="researchSearch" type="text" placeholder="Search deep research..." onkeyup="renderResearch()">
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Stock</th>
+<th>Confidence</th>
+<th>Executive Summary</th>
+<th>Fundamentals</th>
+<th>Quarterly</th>
+<th>Risk Flags</th>
+</tr>
+</thead>
+<tbody id="researchBody">
+<tr><td colspan="6">Loading stock research...</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<div class="refresh">Auto refresh: every 5 minutes</div>
+<div class="note">
+This dashboard is for research and execution planning. Orders are not automatically sent to a broker.
+</div>
+
+<script>
+/*
+Plan 2 Automatic Capital Allocation Engine — 3-Stock Focused High Momentum
+(High Momentum priority within Plan 2 Top 50 + Skip WEAK trend + Equal Cap + Leftover Cash Top-Up)
+Single source of truth imported by index.html and aligned with capital_execution_test.py.
+*/
+
+function autoPick(row, names) {
+    for (const name of names) {
+        if (
+            row[name] !== undefined &&
+            row[name] !== null &&
+            String(row[name]).trim() !== ""
+        ) {
+            return row[name];
+        }
+    }
+    return "";
+}
+
+function autoNum(value) {
+    if (value === "" || value === null || value === undefined) return NaN;
+    const n = Number(
+        String(value)
+            .replace(/₹/g, "")
+            .replace(/,/g, "")
+            .replace(/%/g, "")
+            .trim()
+    );
+    return Number.isFinite(n) ? n : NaN;
+}
+
+function getAllocationRules(capital) {
+    capital = Number(capital);
+    if (!Number.isFinite(capital) || capital <= 0) {
+        return {
+            targetStocks: 0,
+            maxPerStock: 0,
+            topupMultiplier: 1.25,
+            maxPerSector: 3,
+        };
+    }
+
+    let targetStocks;
+    let maxPerSector;
+    if (capital < 5000) {
+        targetStocks = 2;
+        maxPerSector = 1;
+    } else if (capital < 50000) {
+        targetStocks = 3;
+        maxPerSector = 1;
+    } else if (capital < 100000) {
+        targetStocks = 4;
+        maxPerSector = 2;
+    } else {
+        targetStocks = 5;
+        maxPerSector = 2;
+    }
+
+    // Equal base cap per stock (e.g., ₹20,000 / 3 = ₹6,666.67)
+    const maxPerStock = Number((capital / targetStocks).toFixed(2));
+
+    return {
+        targetStocks,
+        maxPerStock,
+        topupMultiplier: 1.25,
+        maxPerSector,
+    };
+}
+
+function resolveCandidateTrend(row) {
+    const ret1m = autoNum(autoPick(row, ["1M Return %", "20D Return %"]));
+    let trend = String(autoPick(row, ["Current Trend", "Trend"]) || "").trim().toUpperCase();
+    if (!trend || trend === "N/A") {
+        if (Number.isFinite(ret1m)) {
+            if (ret1m > 0) trend = "UP";
+            else if (ret1m <= -10) trend = "WEAK";
+            else trend = "PULLBACK";
+        } else {
+            trend = "N/A";
+        }
+    }
+    return {
+        trend,
+        ret1m: Number.isFinite(ret1m) ? Number(ret1m.toFixed(2)) : null,
+    };
+}
+
+function calculateAutoAllocation(stocks, capital, options = {}) {
+    capital = Number(capital);
+
+    if (!Number.isFinite(capital) || capital <= 0) {
+        return {
+            rows: [],
+            invested: 0,
+            cash: capital || 0,
+            stockCount: 0,
+            maxPerStock: 0,
+            topupCap: 0,
+            targetStocks: 0,
+            skippedWeak: 0,
+            utilizationPct: 0,
+        };
+    }
+
+    const sortBy = options.sortBy || "momentum"; // Option 3 default: High Momentum within Plan 2 Top 50
+    const skipWeak = options.skipWeak !== undefined ? Boolean(options.skipWeak) : true;
+    const enableTopUp = options.enableTopUp !== undefined ? Boolean(options.enableTopUp) : true;
+
+    const { targetStocks, maxPerStock, topupMultiplier, maxPerSector } = getAllocationRules(capital);
+
+    const candidates = stocks
+        .map((row, index) => {
+            const priceRaw = autoNum(autoPick(row, ["Live Price", "Price", "Current Price"]));
+            const price = Number.isFinite(priceRaw) ? Number(priceRaw.toFixed(2)) : 0;
+
+            const idRankRaw = autoNum(autoPick(row, ["ID Rank", "Rank", "Portfolio Rank"]));
+            const momRankRaw = autoNum(autoPick(row, ["Momentum Rank", "Momentum_Rank"]));
+            const rank = Number.isFinite(idRankRaw) ? Math.trunc(idRankRaw) : index + 1;
+            const momentumRank = Number.isFinite(momRankRaw) ? Math.trunc(momRankRaw) : index + 1;
+
+            const sector = String(autoPick(row, ["Sector"]) || "Other").trim();
+            const stock = String(autoPick(row, ["Stock", "Symbol", "Ticker"]) || "").trim();
+            const { trend, ret1m } = resolveCandidateTrend(row);
+
+            return {
+                original: row,
+                stock,
+                sector,
+                price,
+                rank,
+                momentumRank,
+                trend,
+                ret1m,
+            };
+        })
+        .filter((x) => x.stock && x.price > 0)
+        .sort((a, b) => {
+            if (sortBy === "plan2") {
+                return (a.rank - b.rank) || (a.momentumRank - b.momentumRank) || a.stock.localeCompare(b.stock);
+            }
+            return (a.momentumRank - b.momentumRank) || (a.rank - b.rank) || a.stock.localeCompare(b.stock);
+        });
+
+    // Pass 1: Initial equal-cap selection skipping WEAK trend stocks
+    const selected = [];
+    const sectorCount = {};
+    let invested = 0;
+    let skippedWeak = 0;
+
+    for (const candidate of candidates) {
+        if (selected.length >= targetStocks) {
+            break;
+        }
+
+        if (skipWeak && candidate.trend === "WEAK") {
+            skippedWeak += 1;
+            continue;
+        }
+
+        const { stock, sector, price, rank, momentumRank, trend, ret1m, original } = candidate;
+
+        if (price > maxPerStock) {
+            continue;
+        }
+
+        if ((sectorCount[sector] || 0) >= maxPerSector) {
+            continue;
+        }
+
+        const remaining = Number((capital - invested).toFixed(2));
+        if (remaining < price) {
+            continue;
+        }
+
+        const allowed = Math.min(maxPerStock, remaining);
+        const shares = Math.floor(allowed / price);
+        if (shares < 1) {
+            continue;
+        }
+
+        const amount = Number((shares * price).toFixed(2));
+        if (amount <= 0 || amount > maxPerStock + 1e-9 || invested + amount > capital + 1e-9) {
+            continue;
+        }
+
+        selected.push({
+            rank,
+            momentumRank,
+            stock,
+            sector,
+            trend,
+            ret1m,
+            price,
+            shares,
+            invested: amount,
+            weight: 0,
+            momentum: autoPick(original, ["Momentum 12-2", "Momentum %", "Momentum", "Momentum Return"]),
+            id: autoPick(original, ["ID", "Id", "ID Score"]),
+            signal: autoPick(original, ["Portfolio Signal", "Signal"]),
+        });
+
+        invested = Number((invested + amount).toFixed(2));
+        sectorCount[sector] = (sectorCount[sector] || 0) + 1;
+    }
+
+    // Pass 2: Leftover cash top-up (deploy idle cash into selected stocks in priority order)
+    const topupCap = selected.length > 0
+        ? Number(((capital / selected.length) * topupMultiplier).toFixed(2))
+        : maxPerStock;
+
+    if (enableTopUp && selected.length > 0) {
+        let changed = true;
+        while (changed) {
+            changed = false;
+            for (const item of selected) {
+                const remaining = Number((capital - invested).toFixed(2));
+                if (remaining >= item.price - 1e-9 && (item.invested + item.price) <= topupCap + 1e-9) {
+                    item.shares += 1;
+                    item.invested = Number((item.invested + item.price).toFixed(2));
+                    invested = Number((invested + item.price).toFixed(2));
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    selected.forEach((row) => {
+        row.weight = Number(((row.invested / capital) * 100).toFixed(2));
+    });
+
+    const cash = Number((capital - invested).toFixed(2));
+    const utilizationPct = capital > 0 ? Number(((invested / capital) * 100).toFixed(2)) : 0;
+
+    return {
+        rows: selected,
+        invested: Number(invested.toFixed(2)),
+        cash,
+        stockCount: selected.length,
+        maxPerStock: Number(maxPerStock.toFixed(2)),
+        topupCap: Number(topupCap.toFixed(2)),
+        targetStocks,
+        skippedWeak,
+        utilizationPct,
+    };
+}
+
+
+const BASE = "./";
+const DEFAULT_CAPITAL = 20000;
+
+let top50 = [];
+let sectorTop50 = [];
+let allocation = [];
+let signals = [];
+let aiData = [];
+let aiSummary = [];
+let researchData = [];
+let aiByStock = {};
+
+function esc(value){
+    return String(value ?? "")
+        .replace(/&/g,"&amp;")
+        .replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;")
+        .replace(/"/g,"&quot;");
+}
+
+function money(value){
+    const n = Number(String(value ?? "").replace(/₹/g,"").replace(/,/g,"").trim() || 0);
+    return "₹" + (Number.isFinite(n) ? n : 0).toLocaleString("en-IN",{
+        minimumFractionDigits:2,
+        maximumFractionDigits:2
+    });
+}
+
+function num(value, maxDigits=2){
+    const n = Number(
+        String(value ?? "")
+            .replace(/₹/g,"")
+            .replace(/,/g,"")
+            .replace(/%/g,"")
+            .trim()
+    );
+    if(!Number.isFinite(n)) return "0";
+    return n.toLocaleString("en-IN",{ maximumFractionDigits:maxDigits });
+}
+
+function parseFiniteNum(value){
+    if(value === "" || value === null || value === undefined) return NaN;
+    const n = Number(String(value).replace(/₹/g,"").replace(/,/g,"").replace(/%/g,"").trim());
+    return Number.isFinite(n) ? n : NaN;
+}
+
+function signedPctCell(value){
+    const n = parseFiniteNum(value);
+    if(!Number.isFinite(n)) return "—";
+    const cls = n > 0 ? "pos" : (n < 0 ? "neg" : "");
+    const sign = n > 0 ? "+" : "";
+    return `<span class="${cls}">${sign}${n.toFixed(2)}%</span>`;
+}
+
+function resolveCurrentMetrics(row){
+    const stock = String(pick(row,["Stock","Symbol","Ticker"])).trim().toUpperCase();
+    const aiRow = aiByStock[stock] || {};
+
+    let r1m = parseFiniteNum(pick(row,["1M Return %","20D Return %"]));
+    if(!Number.isFinite(r1m)){
+        r1m = parseFiniteNum(pick(aiRow,["20D Return %","1M Return %"]));
+    }
+
+    const r3m = parseFiniteNum(pick(row,["3M Return %"]));
+
+    let trend = String(pick(row,["Current Trend","Trend"]) || "").trim().toUpperCase();
+    if(!trend && Number.isFinite(r1m)){
+        if(r1m > 0) trend = "UP";
+        else if(r1m <= -10) trend = "WEAK";
+        else trend = "PULLBACK";
+    }
+    if(!trend) trend = "N/A";
+
+    return { r1m, r3m, trend };
+}
+
+function trendBadge(trend){
+    const t = String(trend || "N/A").toUpperCase();
+    if(t === "UP") return `<span class="badge badge-up">UP</span>`;
+    if(t === "PULLBACK") return `<span class="badge badge-pullback">PULLBACK</span>`;
+    if(t === "WEAK") return `<span class="badge badge-weak">WEAK</span>`;
+    return `<span class="badge badge-na">${esc(t)}</span>`;
+}
+
+function pick(row, names){
+    for(const name of names){
+        if(row[name] !== undefined && row[name] !== null && String(row[name]).trim() !== ""){
+            return row[name];
+        }
+    }
+    return "";
+}
+
+function momentumPercent(row){
+    if(row["Momentum 12-2"] !== undefined && row["Momentum 12-2"] !== null && String(row["Momentum 12-2"]).trim() !== ""){
+        const rawStr = String(row["Momentum 12-2"]).trim();
+        const hasPct = rawStr.includes("%");
+        const n = Number(rawStr.replace(/%/g,"").replace(/,/g,"").trim());
+        if(!Number.isFinite(n)) return "";
+        const pctVal = hasPct ? n : n * 100;
+        return pctVal.toLocaleString("en-IN",{ maximumFractionDigits:2 }) + "%";
+    }
+
+    const raw = pick(row,["Momentum %","Momentum Return %","Momentum_Return_%","Momentum","Momentum Return","Momentum_Return"]);
+    if(raw === "" || raw === null || raw === undefined) return "";
+    const rawStr = String(raw).trim();
+    const n = Number(rawStr.replace(/%/g,"").replace(/,/g,"").trim());
+    if(!Number.isFinite(n)) return "";
+    return n.toLocaleString("en-IN",{ maximumFractionDigits:2 }) + "%";
+}
+
+function hasRealRiskFlag(text){
+    const x = String(text ?? "").trim().toLowerCase();
+    if(!x) return false;
+    return !(
+        x === "none" ||
+        x === "none recorded" ||
+        x === "no major plan 2 risk flag" ||
+        x === "—" ||
+        x === "-" ||
+        x === "[]"
+    );
+}
+
+function parseCSV(text){
+    const clean = String(text ?? "").replace(/^\uFEFF/, "");
+    if(!clean.trim()) return [];
+    const rows = [];
+    let row = [];
+    let field = "";
+    let quoted = false;
+
+    for(let i = 0; i < clean.length; i++){
+        const c = clean[i];
+        if(quoted){
+            if(c === '"'){
+                if(clean[i + 1] === '"'){
+                    field += '"';
+                    i++;
+                } else {
+                    quoted = false;
+                }
+            } else {
+                field += c;
+            }
+        } else {
+            if(c === '"'){
+                quoted = true;
+            } else if(c === ","){
+                row.push(field);
+                field = "";
+            } else if(c === "\r" || c === "\n"){
+                if(c === "\r" && clean[i + 1] === "\n") i++;
+                row.push(field);
+                field = "";
+                if(row.some(cell => cell.trim() !== "")){
+                    rows.push(row);
+                }
+                row = [];
+            } else {
+                field += c;
+            }
+        }
+    }
+    row.push(field);
+    if(row.some(cell => cell.trim() !== "")){
+        rows.push(row);
+    }
+    if(rows.length < 2) return [];
+
+    const headers = rows[0].map(h => h.trim());
+    return rows.slice(1).map(values => {
+        const obj = {};
+        headers.forEach((h, idx) => { obj[h] = values[idx] ?? ""; });
+        return obj;
+    });
+}
+
+async function loadCSV(file){
+    const response = await fetch(BASE + file + "?t=" + Date.now());
+    if(!response.ok) throw new Error(file + " HTTP " + response.status);
+    return parseCSV(await response.text());
+}
+
+function renderTop50(){
+    const search = document.getElementById("top50Search").value.toLowerCase();
+    const trendMode = document.getElementById("trendFilter")?.value || "ALL";
+
+    let upCount = 0;
+    const enriched = top50.map(row=>{
+        const m = resolveCurrentMetrics(row);
+        if(m.trend === "UP") upCount++;
+        return { row, m };
+    });
+
+    const filtered = enriched.filter(({ row, m }) => {
+        const stock = String(pick(row,["Stock","Symbol","Ticker"])).toLowerCase();
+        if(!stock.includes(search)) return false;
+        if(trendMode === "UP") return m.trend === "UP";
+        if(trendMode === "NO_WEAK") return m.trend !== "WEAK";
+        if(trendMode === "PULLBACK") return m.trend === "PULLBACK";
+        if(trendMode === "WEAK") return m.trend === "WEAK";
+        return true;
+    });
+
+    document.getElementById("top50Body").innerHTML = filtered.map(({ row, m })=>{
+        const rank = pick(row,["ID Rank","Rank","Portfolio Rank"]);
+        const momRank = pick(row,["Momentum Rank"]);
+        const stock = pick(row,["Stock","Symbol","Ticker"]);
+        const price = pick(row,["Live Price","Price","Current Price"]);
+        const momentum = momentumPercent(row);
+        const id = pick(row,["ID","Id","ID Score"]);
+        const signal = pick(row,["Portfolio Signal","Signal"]);
+        const weight = pick(row,["Weight %"]) || "2.00";
+        return `<tr>
+            <td>${esc(rank)}</td>
+            <td>${esc(momRank)}</td>
+            <td><b>${esc(stock)}</b></td>
+            <td>${money(price)}</td>
+            <td>${esc(momentum)}</td>
+            <td>${signedPctCell(m.r1m)}</td>
+            <td>${signedPctCell(m.r3m)}</td>
+            <td>${trendBadge(m.trend)}</td>
+            <td>${num(id,4)}</td>
+            <td>${esc(signal)}</td>
+            <td>${num(weight)}%</td>
+        </tr>`;
+    }).join("");
+
+    document.getElementById("top50Count").textContent = top50.length;
+    document.getElementById("trendUpCount").textContent = upCount;
+}
+
+function renderSector(){
+    const search = document.getElementById("sectorSearch").value.toLowerCase();
+    const filtered = sectorTop50.filter(row=>{
+        const stock = String(pick(row,["Stock","Symbol","Ticker"])).toLowerCase();
+        const sector = String(pick(row,["Sector"])).toLowerCase();
+        return stock.includes(search) || sector.includes(search);
+    });
+    document.getElementById("sectorBody").innerHTML = filtered.map(row=>{
+        const m = resolveCurrentMetrics(row);
+        return `<tr>
+            <td>${esc(pick(row,["ID Rank","Rank","Portfolio Rank"]))}</td>
+            <td><b>${esc(pick(row,["Stock","Symbol","Ticker"]))}</b></td>
+            <td>${esc(pick(row,["Sector"]))}</td>
+            <td>${esc(pick(row,["Sector Rank"]))}</td>
+            <td>${esc(pick(row,["Sector Stock Count"]))}</td>
+            <td>${money(pick(row,["Live Price","Price","Current Price"]))}</td>
+            <td>${esc(momentumPercent(row))}</td>
+            <td>${signedPctCell(m.r1m)}</td>
+            <td>${signedPctCell(m.r3m)}</td>
+            <td>${trendBadge(m.trend)}</td>
+            <td>${num(pick(row,["ID","Id","ID Score"]),4)}</td>
+            <td>${esc(pick(row,["Portfolio Signal","Signal"]))}</td>
+        </tr>`;
+    }).join("");
+    document.getElementById("sectorCount").textContent = sectorTop50.length;
+}
+
+function renderAllocation(){
+    const search = document.getElementById("allocationSearch").value.toLowerCase();
+    const filtered = allocation.filter(row =>
+        String(pick(row,["Stock","Symbol","Ticker"])).toLowerCase().includes(search)
+    );
+    document.getElementById("allocationBody").innerHTML = filtered.map(row=>{
+        const m = resolveCurrentMetrics(row);
+        return `<tr>
+            <td>${esc(pick(row,["Momentum Rank"]) || "—")}</td>
+            <td>${esc(pick(row,["Rank","ID Rank","Portfolio Rank"]))}</td>
+            <td><b>${esc(pick(row,["Stock","Symbol","Ticker"]))}</b></td>
+            <td>${esc(pick(row,["Sector"]) || "—")}</td>
+            <td>${trendBadge(m.trend)}</td>
+            <td>${signedPctCell(m.r1m)}</td>
+            <td>${money(pick(row,["Live Price","Price","Current Price"]))}</td>
+            <td>${esc(pick(row,["Shares"]))}</td>
+            <td>${money(pick(row,["Invested Amount","Invested"]))}</td>
+            <td>${num(pick(row,["Weight %","Weight % of Capital"]))}%</td>
+        </tr>`;
+    }).join("");
+
+    document.getElementById("allocationCount").textContent = allocation.length;
+    const investedTotal = allocation.reduce(
+        (sum,row)=> sum + Number(pick(row,["Invested Amount","Invested"]) || 0), 0
+    );
+    document.getElementById("invested").textContent = money(investedTotal);
+    document.getElementById("cash").textContent = money(Math.max(0, DEFAULT_CAPITAL - investedTotal));
+}
+
+function renderSignals(){
+    document.getElementById("signalBody").innerHTML = signals.slice().reverse().slice(0, 200).map(row=>{
+        const date = pick(row,["Run Date","Date","date"]);
+        const stock = pick(row,["Stock","Symbol","Ticker"]);
+        const signal = String(pick(row,["Portfolio Signal","Signal"]) ?? "").trim().toUpperCase();
+        let reason = String(pick(row,["Sell Reason","Buy Reason","Reason","Message"]) ?? "").trim();
+        if(!reason){
+            const mr = pick(row,["Momentum Rank"]);
+            const ir = pick(row,["ID Rank"]);
+            if(signal === "BUY") reason = "New entry into Plan 2 Top 50" + (mr && ir ? ` (Momentum Rank ${mr}, ID Rank ${ir})` : "");
+            else if(signal === "HOLD") reason = "Remains in Plan 2 Top 50" + (mr && ir ? ` (Momentum Rank ${mr}, ID Rank ${ir})` : "");
+            else if(signal === "SELL") reason = "Dropped from Plan 2 Top 50";
+            else if(signal === "ID FILTER") reason = "Inside Top 100, outside final Top 50";
+            else if(signal === "WAIT") reason = "Outside Plan 2 Top 100";
+            else reason = "Signal recorded";
+        }
+        return `<tr>
+            <td>${esc(date)}</td>
+            <td><b>${esc(stock)}</b></td>
+            <td>${esc(signal)}</td>
+            <td class="wrap-cell">${esc(reason)}</td>
+        </tr>`;
+    }).join("");
+}
+
+async function runAutoAllocation(){
+    const summary = document.getElementById("autoSummary");
+    const body = document.getElementById("autoAllocationBody");
+    try{
+        const rawVal = document.getElementById("autoCapital").value;
+        const capital = Number(String(rawVal ?? "").replace(/₹/g,"").replace(/,/g,"").trim());
+
+        if(!Number.isFinite(capital) || capital <= 0){
+            summary.innerHTML = '<span class="neg">Enter a valid investment amount (e.g. 20000).</span>';
+            body.innerHTML = "";
+            return;
+        }
+
+        if(!top50 || top50.length === 0){
+            summary.innerHTML = "Loading Plan 2 Top 50 data...";
+            try{
+                top50 = await loadCSV("live_plan2_top50.csv");
+            }catch(fetchErr){
+                summary.innerHTML = `<span class="neg">Could not load live_plan2_top50.csv (${esc(fetchErr.message)}). Open dashboard via GitHub Pages / HTTP server, not file://.</span>`;
+                body.innerHTML = "";
+                return;
+            }
+            if(!sectorTop50 || sectorTop50.length === 0){
+                try{ sectorTop50 = await loadCSV("sector_wise_top50.csv"); }catch(e){}
+            }
+        }
+
+        if(!top50 || top50.length === 0){
+            summary.innerHTML = '<span class="neg">Plan 2 Top 50 data is empty.</span>';
+            body.innerHTML = "";
+            return;
+        }
+
+        const sectorMap = {};
+        (sectorTop50 || []).forEach(row=>{
+            const stock = String(pick(row,["Stock","Symbol","Ticker"]) || "").trim().toUpperCase();
+            if(stock) sectorMap[stock] = pick(row,["Sector"]) || "Other";
+        });
+
+        const stocks = top50.map(row=>{
+            const stock = String(pick(row,["Stock","Symbol","Ticker"]) || "").trim();
+            const m = resolveCurrentMetrics(row);
+            return {
+                ...row,
+                Sector: sectorMap[stock.toUpperCase()] || pick(row,["Sector"]) || "Other",
+                "Current Trend": m.trend,
+                "1M Return %": Number.isFinite(m.r1m) ? m.r1m : "",
+            };
+        });
+
+        const result = calculateAutoAllocation(stocks, capital, {
+            sortBy: "momentum",
+            skipWeak: true,
+            enableTopUp: true,
+        });
+
+        summary.innerHTML = `
+            <b>Capital:</b> ${money(capital)} &nbsp;&nbsp;
+            <b>Base Cap:</b> ${money(result.maxPerStock)} &nbsp;&nbsp;
+            <b>Top-Up Cap:</b> ${money(result.topupCap)} &nbsp;&nbsp;
+            <b>Selected:</b> ${result.stockCount}/${result.targetStocks} &nbsp;&nbsp;
+            <b>Skipped WEAK:</b> ${result.skippedWeak} &nbsp;&nbsp;
+            <b>Invested:</b> ${money(result.invested)} (${num(result.utilizationPct)}%) &nbsp;&nbsp;
+            <b>Cash:</b> ${money(result.cash)}
+        `;
+        body.innerHTML = result.rows.map(row=>`<tr>
+            <td>${esc(row.momentumRank)}</td>
+            <td>${esc(row.rank)}</td>
+            <td><b>${esc(row.stock)}</b></td>
+            <td>${esc(row.sector)}</td>
+            <td>${trendBadge(row.trend)}</td>
+            <td>${signedPctCell(row.ret1m)}</td>
+            <td>${money(row.price)}</td>
+            <td>${esc(row.shares)}</td>
+            <td>${money(row.invested)}</td>
+            <td>${num(row.weight)}%</td>
+        </tr>`).join("");
+        if(result.rows.length === 0){
+            summary.innerHTML += '<br><span class="neg">No affordable stocks found within base cap (' + money(result.maxPerStock) + '). Try a higher capital amount.</span>';
+        }
+    }catch(err){
+        console.error("Auto allocation error:", err);
+        summary.innerHTML = `<span class="neg">Auto allocation error: ${esc(err && err.message ? err.message : err)}</span>`;
+        body.innerHTML = "";
+    }
+}
+
+function renderAI(){
+    const q = String(document.getElementById("aiSearch")?.value || "").toLowerCase();
+    const rows = aiData.filter(r =>
+        String(pick(r,["Stock","Symbol","Ticker"])).toLowerCase().includes(q)
+    );
+    document.getElementById("aiBody").innerHTML = rows.map(r=>`<tr>
+        <td>${esc(pick(r,["Plan 2 Rank","ID Rank","Rank"]))}</td>
+        <td><b>${esc(pick(r,["Stock","Symbol","Ticker"]))}</b></td>
+        <td>${esc(momentumPercent(r))}</td>
+        <td>${signedPctCell(pick(r,["1D Return %"]))}</td>
+        <td>${signedPctCell(pick(r,["5D Return %"]))}</td>
+        <td>${signedPctCell(pick(r,["20D Return %"]))}</td>
+        <td>${esc(pick(r,["AI View","View","Intelligence View"]) || "—")}</td>
+        <td class="wrap-cell">${esc(pick(r,["Why Selected","Selection Reason"]) || "—")}</td>
+        <td class="wrap-cell">${esc(pick(r,["Risk Flags","Risk Flag","Risk"]) || "None")}</td>
+        <td>${esc(pick(r,["Evidence Confidence","Confidence"]) || "—")}</td>
+        <td class="wrap-cell">${esc(pick(r,["AI-Style Explanation","AI Explanation","Explanation"]) || "—")}</td>
+    </tr>`).join("");
+    document.getElementById("aiCount").textContent = aiData.length;
+    document.getElementById("aiRiskCount").textContent = aiData.filter(r =>
+        hasRealRiskFlag(pick(r,["Risk Flags","Risk Flag","Risk"]))
+    ).length;
+}
+
+function renderAISummary(){
+    const r = aiSummary[0] || {};
+    const pct = (v)=>{
+        const n = Number(String(v ?? "").replace(/[^0-9.+-]/g,""));
+        return Number.isFinite(n) ? n.toFixed(2) : "N/A";
+    };
+    const m20 = Number(String(pick(r,["Market 20D %"]) || "").replace(/[^0-9.+-]/g,""));
+    let view = pick(r,["Market View","Overall Market View","View"]);
+    if(!view){
+        view = Number.isFinite(m20)
+            ? (m20 > 3 ? "Positive market context" : (m20 < -3 ? "Weak market context" : "Mixed market context"))
+            : "Available";
+    }
+    document.getElementById("aiMarketView").textContent = view;
+    const proxy = pick(r,["Market Proxy"]) || "Market proxy unavailable";
+    const news = pick(r,["News Evidence Stocks"]) || "0";
+    const buys = pick(r,["BUY"]) || "0";
+    const holds = pick(r,["HOLD"]) || "0";
+    document.getElementById("aiMarketSummary").textContent =
+        `${proxy} | 1D: ${pct(pick(r,["Market 1D %"]))}% | 5D: ${pct(pick(r,["Market 5D %"]))}% | 20D: ${pct(pick(r,["Market 20D %"]))}% | BUY: ${buys} | HOLD: ${holds} | News evidence stocks: ${news}`;
+}
+
+function renderResearch(){
+    const q = String(document.getElementById("researchSearch")?.value || "").toLowerCase();
+    const rows = researchData.filter(r =>
+        String(pick(r,["Stock","stock"])).toLowerCase().includes(q)
+    );
+    const el = document.getElementById("researchBody");
+    if(!rows.length){
+        el.innerHTML = '<tr><td colspan="6">No matching deep research records.</td></tr>';
+        return;
+    }
+    el.innerHTML = rows.map(r=>`<tr>
+        <td><b>${esc(pick(r,["Stock","stock"]))}</b></td>
+        <td>${esc(pick(r,["evidence_confidence"]) || "—")}</td>
+        <td class="wrap-cell">${esc(pick(r,["executive_summary"]) || "—")}</td>
+        <td class="wrap-cell">${esc(pick(r,["fundamental_picture"]) || "—")}</td>
+        <td class="wrap-cell">${esc(pick(r,["quarterly_picture"]) || "—")}</td>
+        <td class="wrap-cell">${esc(pick(r,["risk_flags"]) || "None")}</td>
+    </tr>`).join("");
+}
+
+async function loadAI(){
+    try{
+        aiData = await loadCSV("advanced_market_intelligence.csv");
+        aiByStock = {};
+        aiData.forEach(r => {
+            const sym = String(pick(r,["Stock","Symbol","Ticker"])).trim().toUpperCase();
+            if(sym) aiByStock[sym] = r;
+        });
+        try{ aiSummary = await loadCSV("market_intelligence_summary.csv"); }
+        catch(e){ aiSummary = []; }
+        renderAISummary();
+        renderAI();
+        // Refresh tables & auto allocation so fallback 20D % / Trend populates immediately
+        renderTop50();
+        renderSector();
+        renderAllocation();
+        runAutoAllocation();
+    }catch(e){
+        aiData = [];
+        aiByStock = {};
+        aiSummary = [];
+        document.getElementById("aiCount").textContent = "0";
+        document.getElementById("aiMarketView").textContent = "Unavailable";
+        document.getElementById("aiMarketSummary").textContent = "Advanced market intelligence data is not available.";
+        document.getElementById("aiBody").innerHTML = '<tr><td colspan="11">AI / Market Intelligence data unavailable for this run.</td></tr>';
+    }
+}
+
+async function loadResearch(){
+    try{
+        researchData = await loadCSV("stock_research_ai.csv");
+        renderResearch();
+    }catch(e){
+        researchData = [];
+        document.getElementById("researchBody").innerHTML = '<tr><td colspan="6">Deep stock research data unavailable for this run.</td></tr>';
+    }
+}
+
+async function loadCSVSafe(file, errors){
+    try{
+        return await loadCSV(file);
+    }catch(err){
+        console.warn("Failed to load " + file + ":", err);
+        if(errors) errors.push(`${file}: ${err && err.message ? err.message : err}`);
+        return [];
+    }
+}
+
+async function loadDashboard(){
+    const banner = document.getElementById("loadStatusBanner");
+    const errors = [];
+    try{
+        const [t50, sec50, alloc, sigs] = await Promise.all([
+            loadCSVSafe("live_plan2_top50.csv", errors),
+            loadCSVSafe("sector_wise_top50.csv", errors),
+            loadCSVSafe("capital_auto_allocation.csv", errors),
+            loadCSVSafe("signal_history.csv", errors),
+        ]);
+
+        if(banner){
+            if(errors.length > 0){
+                banner.style.display = "block";
+                banner.innerHTML = `<b>CSV Load Issue:</b> ${esc(errors.join(" | "))}<br><small>Check that the latest GitHub Action pushed the CSV files to the <b>main</b> branch root and wait 1-2 minutes for GitHub Pages to publish.</small>`;
+            } else {
+                banner.style.display = "none";
+                banner.innerHTML = "";
+            }
+        }
+
+        top50 = t50;
+        sectorTop50 = sec50;
+        allocation = alloc;
+        signals = sigs;
+
+        renderTop50();
+        renderSector();
+        renderAllocation();
+        renderSignals();
+        await runAutoAllocation();
+
+        await Promise.all([loadAI(), loadResearch()]);
+    }catch(error){
+        console.error("Dashboard error:", error);
+        if(banner){
+            banner.style.display = "block";
+            banner.innerHTML = `<b>Dashboard Error:</b> ${esc(error && error.message ? error.message : error)}`;
+        }
+    }
+}
+
+loadDashboard();
+setInterval(loadDashboard, 5 * 60 * 1000);
+</script>
+</body>
+</html>
