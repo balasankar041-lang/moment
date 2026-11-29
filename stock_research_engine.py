@@ -12,8 +12,12 @@ Configured for Groq free/on-demand tier (openai/gpt-oss-20b, 8,000 TPM):
 - Uses reasoning_effort="low" and include_reasoning=False so reasoning tokens
   do not exhaust completion budget.
 - Omits brittle server-side json_object validation and parses JSON cleanly in Python.
-- Sends a compact evidence payload (~400 tokens) and paces requests + respects
-  HTTP 429 Retry-After headers to stay within the 8,000 TPM limit.
+- Converts Yahoo Finance decimal ratios (ROE, margins, YoY growth) into explicit
+  percentage strings ("24.0%"), Debt/Equity into ratio strings ("0.22x"), and
+  Market Cap / Quarterly Revenue / Net Income into explicit INR Crore strings
+  ("₹10,500 Cr") so the LLM never misreads units as 0.24% or Billions/Trillions.
+- Collapses newlines and joins accidental lists in string fields so CSV stays clean.
+- Paces requests and respects HTTP 429 Retry-After headers for 8,000 TPM safety.
 
 Outputs:
     stock_research_ai.csv
@@ -81,6 +85,19 @@ def s(v):
     return str(v).strip()
 
 
+def clean_single_line(v):
+    """Normalize text to a clean single-line string without embedded newlines or raw list repr."""
+    if isinstance(v, list):
+        parts = [clean_single_line(x) for x in v]
+        text = "; ".join(p for p in parts if p)
+    elif isinstance(v, dict):
+        parts = [f"{k}: {clean_single_line(val)}" for k, val in v.items() if clean_single_line(val)]
+        text = "; ".join(parts)
+    else:
+        text = s(v)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def num(v, digits=2):
     try:
         val = float(v)
@@ -89,6 +106,24 @@ def num(v, digits=2):
         return round(val, digits)
     except Exception:
         return None
+
+
+def fmt_cr(val_inr, digits=1):
+    n = num(val_inr, 6)
+    if n is None:
+        return None
+    cr = n / 1e7
+    if digits == 0:
+        return f"₹{round(cr):,} Cr"
+    return f"₹{cr:,.{digits}f} Cr"
+
+
+def fmt_pct_from_decimal(val, signed=False):
+    n = num(val, 6)
+    if n is None:
+        return None
+    pct = n * 100.0
+    return f"{pct:+.1f}%" if signed else f"{pct:.1f}%"
 
 
 def safe_json(obj):
@@ -176,22 +211,24 @@ def price_and_volume(symbol):
         def ret(days):
             if len(close) <= days:
                 return None
-            return round(float((close.iloc[-1] / close.iloc[-days - 1] - 1) * 100), 1)
+            return f"{(float(close.iloc[-1]) / float(close.iloc[-days - 1]) - 1.0) * 100.0:+.1f}%"
 
         avg20 = volume.tail(20).mean() if len(volume) else None
         lastvol = volume.iloc[-1] if len(volume) else None
+        vr = round(float(lastvol) / float(avg20), 2) if avg20 and avg20 > 0 else None
 
         out = {
             "status": "ok",
-            "price": round(float(close.iloc[-1]), 2),
-            "r1d": ret(1),
-            "r5d": ret(5),
-            "r20d": ret(20),
-            "r3m": ret(63),
-            "r1y": ret(252),
-            "hi52w": round(float(close.tail(252).max()), 2),
-            "lo52w": round(float(close.tail(252).min()), 2),
-            "vol_ratio": round(float(lastvol) / float(avg20), 2) if avg20 and avg20 > 0 else None,
+            "price_inr": f"₹{float(close.iloc[-1]):,.2f}",
+            "ret_1d": ret(1),
+            "ret_5d": ret(5),
+            "ret_20d": ret(20),
+            "ret_3m": ret(63),
+            "ret_1y": ret(252),
+            "high_52w": f"₹{float(close.tail(252).max()):,.2f}",
+            "low_52w": f"₹{float(close.tail(252).min()):,.2f}",
+            "vol_vs_20d_avg": f"{vr:.2f}x" if vr is not None else None,
+            "_vol_ratio_num": vr,
         }
         return {k: v for k, v in out.items() if v is not None}
     except Exception:
@@ -199,41 +236,91 @@ def price_and_volume(symbol):
 
 
 def fundamentals(symbol):
+    """
+    Collect fundamentals from Yahoo Finance and convert to explicit human units:
+    - Market Cap: INR Crores ("₹10,500 Cr")
+    - ROE, Profit Margin, Operating Margin, Revenue/Earnings Growth: decimal -> % ("24.0%")
+    - Debt/Equity: Yahoo returns percentage (e.g. 21.8 -> "0.22x (21.8%)")
+    - Dividend Yield: prefer trailingAnnualDividendYield (always decimal -> %)
+    Returns (display_dict, raw_numeric_dict_for_risk_flags).
+    """
     out = {"status": "unavailable"}
+    raw_nums = {}
     try:
         t = yf.Ticker(symbol + ".NS")
         info = t.info or {}
-        key_map = {
-            "marketCap": "mcap_cr",
-            "trailingPE": "pe",
-            "forwardPE": "fpe",
-            "priceToBook": "pb",
-            "returnOnEquity": "roe",
-            "debtToEquity": "de",
-            "profitMargins": "pm",
-            "operatingMargins": "om",
-            "revenueGrowth": "rev_g",
-            "earningsGrowth": "earn_g",
-            "dividendYield": "div_y",
-        }
-        for raw_k, short_k in key_map.items():
-            val = info.get(raw_k)
-            if val is not None:
-                if raw_k == "marketCap":
-                    out[short_k] = num(float(val) / 1e7, 0)
-                else:
-                    out[short_k] = num(val, 2)
+
+        mcap = num(info.get("marketCap"), 0)
+        if mcap is not None and mcap > 0:
+            out["market_cap"] = fmt_cr(mcap, digits=0)
+
+        pe = num(info.get("trailingPE"), 1)
+        if pe is not None:
+            out["trailing_pe"] = pe
+            raw_nums["pe"] = pe
+
+        fpe = num(info.get("forwardPE"), 1)
+        if fpe is not None:
+            out["forward_pe"] = fpe
+
+        pb = num(info.get("priceToBook"), 2)
+        if pb is not None:
+            out["pb"] = pb
+
+        # Yahoo returns these ratios as decimals (0.24 = 24.0%)
+        roe = num(info.get("returnOnEquity"), 4)
+        if roe is not None:
+            out["roe"] = fmt_pct_from_decimal(roe)
+            raw_nums["roe_pct"] = round(roe * 100.0, 2)
+
+        pm = num(info.get("profitMargins"), 4)
+        if pm is not None:
+            out["profit_margin"] = fmt_pct_from_decimal(pm)
+
+        om = num(info.get("operatingMargins"), 4)
+        if om is not None:
+            out["operating_margin"] = fmt_pct_from_decimal(om)
+
+        rg = num(info.get("revenueGrowth"), 4)
+        if rg is not None:
+            out["revenue_growth_yoy"] = fmt_pct_from_decimal(rg, signed=True)
+            raw_nums["rev_g_pct"] = round(rg * 100.0, 2)
+
+        eg = num(info.get("earningsGrowth"), 4)
+        if eg is not None:
+            out["earnings_growth_yoy"] = fmt_pct_from_decimal(eg, signed=True)
+            raw_nums["earn_g_pct"] = round(eg * 100.0, 2)
+
+        # Yahoo returns debtToEquity in percent (e.g. 21.8 = 0.22x debt-to-equity)
+        dte = num(info.get("debtToEquity"), 2)
+        if dte is not None:
+            dte_x = round(dte / 100.0, 2)
+            out["debt_to_equity"] = f"{dte_x:.2f}x ({dte:.1f}%)"
+            raw_nums["de_pct"] = dte
+
+        # Dividend yield: trailingAnnualDividendYield is reliably decimal (0.0394 = 3.94%);
+        # fallback to dividendYield which newer yfinance returns in % directly (e.g. 3.94).
+        tdy = num(info.get("trailingAnnualDividendYield"), 5)
+        if tdy is not None and tdy >= 0:
+            out["dividend_yield"] = f"{tdy * 100.0:.2f}%"
+        else:
+            dy = num(info.get("dividendYield"), 4)
+            if dy is not None and dy >= 0:
+                dy_pct = dy if dy >= 0.25 else (dy * 100.0 if dy > 0 and dy < 0.05 else dy)
+                out["dividend_yield"] = f"{dy_pct:.2f}%"
+
         if info.get("industry"):
-            out["industry"] = s(info.get("industry"))
+            out["industry"] = clean_single_line(info.get("industry"))
+
         if len(out) > 1:
             out["status"] = "ok"
     except Exception:
         pass
-    return out
+    return out, raw_nums
 
 
 def quarterly_data(symbol):
-    result = {"status": "unavailable", "q": []}
+    result = {"status": "unavailable", "quarters": []}
     try:
         t = yf.Ticker(symbol + ".NS")
         q = t.quarterly_income_stmt
@@ -242,15 +329,16 @@ def quarterly_data(symbol):
         q = q.iloc[:, :2]  # Latest 2 quarters to keep token count small
         rows = []
         for col in q.columns:
-            item = {"p": str(col)[:10]}
-            for field, short in (("Total Revenue", "rev_cr"), ("Net Income", "ni_cr"), ("Diluted EPS", "eps")):
-                if field in q.index:
-                    value = q.loc[field, col]
-                    if pd.notna(value):
-                        item[short] = round(float(value) / 1e7, 1) if short.endswith("_cr") else round(float(value), 2)
+            item = {"period_end": str(col)[:10]}
+            if "Total Revenue" in q.index and pd.notna(q.loc["Total Revenue", col]):
+                item["revenue"] = fmt_cr(q.loc["Total Revenue", col], digits=1)
+            if "Net Income" in q.index and pd.notna(q.loc["Net Income", col]):
+                item["net_income"] = fmt_cr(q.loc["Net Income", col], digits=1)
+            if "Diluted EPS" in q.index and pd.notna(q.loc["Diluted EPS", col]):
+                item["eps_inr"] = f"₹{float(q.loc['Diluted EPS', col]):.2f}"
             rows.append(item)
         result["status"] = "ok"
-        result["q"] = rows
+        result["quarters"] = rows
     except Exception:
         pass
     return result
@@ -273,8 +361,8 @@ def recent_news(symbol):
             pub = content.get("pubDate", "")
             if title:
                 result.append({
-                    "title": s(title),
-                    "publisher": s(publisher),
+                    "title": clean_single_line(title),
+                    "publisher": clean_single_line(publisher),
                     "date": s(pub),
                     "url": s(url),
                 })
@@ -283,22 +371,22 @@ def recent_news(symbol):
     return result
 
 
-def risk_flags(price, fund, quarterly):
+def risk_flags(price, raw_fund, quarterly):
     flags = []
-    vr = price.get("vol_ratio")
-    if vr is not None and vr >= 3:
+    vr = price.get("_vol_ratio_num")
+    if vr is not None and vr >= 3.0:
         flags.append("Unusual volume")
-    dte = fund.get("de")
-    if dte is not None and dte > 150:
-        flags.append("High debt/equity")
-    pe = fund.get("pe")
-    if pe is not None and pe > 60:
-        flags.append("High trailing P/E")
-    rg = fund.get("rev_g")
-    if rg is not None and rg < 0:
+    dte = raw_fund.get("de_pct")
+    if dte is not None and dte > 150.0:
+        flags.append("High debt/equity (>1.5x)")
+    pe = raw_fund.get("pe")
+    if pe is not None and pe > 60.0:
+        flags.append("High trailing P/E (>60)")
+    rg = raw_fund.get("rev_g_pct")
+    if rg is not None and rg < 0.0:
         flags.append("Negative revenue growth")
-    eg = fund.get("earn_g")
-    if eg is not None and eg < 0:
+    eg = raw_fund.get("earn_g_pct")
+    if eg is not None and eg < 0.0:
         flags.append("Negative earnings growth")
     if quarterly.get("status") != "ok":
         flags.append("Quarterly data unavailable")
@@ -310,22 +398,29 @@ def risk_flags(price, fund, quarterly):
 def collect_stock(row):
     symbol = s(row["Stock"])
     price = price_and_volume(symbol)
-    fund = fundamentals(symbol)
+    fund, raw_fund = fundamentals(symbol)
     qtr = quarterly_data(symbol)
     news_full = recent_news(symbol)
+
+    flags = risk_flags(price, raw_fund, qtr)
+
+    # Remove internal helper key before sending to LLM
+    price_clean = {k: v for k, v in price.items() if not k.startswith("_")}
 
     # Compact prompt payload to stay well under Groq's 8,000 TPM free-tier limit
     plan2_compact = {}
     for k, short in (
         ("ID Rank", "id_rank"),
         ("Momentum Rank", "mom_rank"),
-        ("Momentum %", "mom_pct"),
+        ("Momentum %", "mom_12_2_pct"),
+        ("1M Return %", "ret_1m_pct"),
+        ("Current Trend", "trend"),
         ("ID", "id"),
         ("Portfolio Signal", "signal"),
         ("Sector", "sector"),
-        ("Momentum Quality", "mom_q"),
+        ("Momentum Quality", "mom_quality"),
         ("Risk Flags", "plan2_risks"),
-        ("Market 20D %", "mkt_20d"),
+        ("Market 20D %", "market_20d_pct"),
     ):
         if k in row.index and s(row[k]):
             plan2_compact[short] = s(row[k])
@@ -338,11 +433,11 @@ def collect_stock(row):
     evidence = {
         "stock": symbol,
         "plan2": plan2_compact,
-        "px": price,
-        "fund": fund,
-        "qtr": qtr,
+        "price": price_clean,
+        "fundamentals": fund,
+        "quarterly": qtr,
         "news": compact_news,
-        "flags": risk_flags(price, fund, qtr),
+        "computed_flags": flags,
     }
     return evidence, news_full
 
@@ -385,14 +480,15 @@ def normalize_report(symbol, parsed, fallback_flags):
     out = {"Stock": symbol}
     for f in STRING_FIELDS:
         val = parsed.get(f, "")
-        out[f] = s(val) if val else ("Low" if f == "evidence_confidence" else "No clear evidence available.")
+        cleaned = clean_single_line(val)
+        out[f] = cleaned if cleaned else ("Low" if f == "evidence_confidence" else "No clear evidence available.")
     for f in LIST_FIELDS:
         val = parsed.get(f, [])
         if isinstance(val, str):
             val = [val] if val.strip() else []
         elif not isinstance(val, list):
             val = []
-        out[f] = [s(x) for x in val if s(x)]
+        out[f] = [clean_single_line(x) for x in val if clean_single_line(x)]
     if not out["risk_flags"] and fallback_flags:
         out["risk_flags"] = fallback_flags
     return out
@@ -425,9 +521,15 @@ def fallback_report(symbol, reason="AI research unavailable for this run.", flag
 def groq_research(api_key, evidence):
     system_prompt = (
         "You are an evidence-first Indian equity analyst. Use ONLY the supplied JSON. "
-        "Never invent facts, target prices, or causes. If missing, write 'No clear evidence available.' "
+        "Never invent facts, target prices, or causes. "
+        "CRITICAL UNIT RULES: Keep ALL monetary values in Indian Rupees Crores ('₹... Cr') exactly as given — "
+        "NEVER convert Crores into Billions (B) or Trillions (T). "
+        "Keep ALL percentages (ROE, margins, growth, dividend yield) and Debt/Equity ratios ('0.22x') exactly as given — "
+        "note that ROE >= 15% is strong, profit margin >= 10% is healthy, and Debt/Equity <= 0.5x is low debt. "
+        "If data is missing, write 'No clear evidence available.' "
         "For global_impact, government_policy_impact, rbi_impact, sebi_impact write 'Not established.' "
-        "unless directly supported by supplied news. Keep every string brief (1-2 sentences, <=25 words) "
+        "unless directly supported by supplied news. "
+        "Keep every string field a single plain sentence (<=25 words, no line breaks, never return arrays for string fields) "
         "and each array <=3 short items. "
         "Reply with ONLY a raw JSON object (no markdown, no explanation) having keys: "
         "executive_summary, plan2_interpretation, fundamental_picture, quarterly_picture, "
@@ -469,7 +571,6 @@ def groq_research(api_key, evidence):
                     except Exception:
                         wait = min(60.0, 12.0 * (attempt + 1))
                 else:
-                    # Parse "Please try again in X.Xs" if present in Groq error message
                     m = re.search(r"try again in ([0-9.]+)s", r.text, flags=re.IGNORECASE)
                     wait = min(65.0, float(m.group(1)) + 2.0) if m else min(60.0, 12.0 * (attempt + 1))
                 print(f"  Groq HTTP {r.status_code}; waiting {wait:.1f}s before retry {attempt + 1}/4...")
@@ -486,7 +587,7 @@ def groq_research(api_key, evidence):
             msg = data["choices"][0]["message"]
             content = msg.get("content") or ""
             parsed = extract_json_object(content)
-            return normalize_report(evidence["stock"], parsed, evidence.get("flags", []))
+            return normalize_report(evidence["stock"], parsed, evidence.get("computed_flags", []))
         except Exception as exc:
             last_err = str(exc)
             print(f"  Attempt {attempt + 1}/4 parse/request error: {last_err[:180]}")
@@ -536,7 +637,7 @@ def main():
             ok_count += 1
             print(f"  AI research complete: {symbol} (success {ok_count}/{i})")
         except Exception as exc:
-            results.append(fallback_report(symbol, flags=evidence.get("flags", []) or ["AI unavailable"]))
+            results.append(fallback_report(symbol, flags=evidence.get("computed_flags", []) or ["AI unavailable"]))
             print(f"  AI research failed for {symbol}: {exc}")
 
         elapsed = time.time() - t0
