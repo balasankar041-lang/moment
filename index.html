@@ -119,6 +119,14 @@ th{ background:#eee; }
     background:#e8f0fe;
     color:#174ea6;
 }
+.badge-strong{
+    background:#e6f4ea;
+    color:#137333;
+}
+.badge-watch{
+    background:#fef7e0;
+    color:#b06000;
+}
 .rules-grid{
     display:grid;
     grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));
@@ -188,6 +196,7 @@ Status: Loading dashboard data...
 <div class="box">Plan 2 Top 50<b id="top50Count">0</b></div>
 <div class="box">Current Trend UP<b id="trendUpCount">0</b></div>
 <div class="box">Emerging Radar<b id="emergingCount">0</b></div>
+<div class="box">Swing Breakouts<b id="swingCount">0</b></div>
 <div class="box">Sector Stocks<b id="sectorCount">0</b></div>
 <div class="box">Allocation Stocks<b id="allocationCount">0</b></div>
 <div class="box">Capital<b id="capitalDisplay">₹20,000</b></div>
@@ -364,6 +373,75 @@ Replace any exited slot with the top non-WEAK Momentum stock from a different se
 <li><label><input type="checkbox" data-chk="chk5" onchange="saveChecklist()"> <span>Placed manual broker orders &amp; set/updated <b>GTT Stop-Loss</b> for all 3 stocks.</span></label></li>
 </ul>
 <button type="button" class="btn-secondary" onclick="resetChecklist()">Reset Checklist</button>
+</div>
+
+<!-- 2-5 DAY BREAKOUT SWING SCANNER -->
+<h2>2&ndash;5 Day Breakout Swing Scanner (+5.5% Target / -2.5% Stop-Loss)</h2>
+<div class="note">
+Separate short-term breakout module (does <b>not</b> change Plan 2 monthly 3-stock allocation). Filters: UP trend (&gt;50 DMA &amp; 20 DMA), 1D return +1.5% to +7.0% (no overbought chasing), Volume &ge; 1.5&times; 20D avg (STRONG &ge; 2.0&times;), near 20D high.
+</div>
+<div class="card">
+<div class="rule-box" style="margin-bottom:14px;border-left:4px solid #b06000;background:#fef7e0;">
+<b>Risk Discipline Notice</b>
+No market system can guarantee ₹1,000 in 2 days. Check the <b>Historical Backtest Scorecard</b> below first — trade only if Profit Factor &gt; 1.2 after charges, use max 1&ndash;2 slots (₹20,000 or ₹10,000), place strict <b>-2.5% GTT Stop-Loss</b> immediately, and exit by <b>Day 5</b> if target (+5.5%) is not hit.
+</div>
+
+<div class="note"><b>Historical Backtest Scorecard (Nifty 500 Daily Cache, After 0.32% Cost + ₹15.93 DP Fee)</b></div>
+<div class="table-wrap" style="margin:8px 0 18px;">
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Backtest Period</th>
+<th>Trades</th>
+<th>Win %</th>
+<th>Target / SL / Time</th>
+<th>Avg Win</th>
+<th>Avg Loss</th>
+<th>Net Avg / Trade</th>
+<th>Profit Factor</th>
+<th>Total Net P&amp;L</th>
+<th>Max DD</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody id="swingBacktestBody">
+<tr><td colspan="12">Loading historical swing backtest...</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="controls">
+<input id="swingSearch" type="text" placeholder="Search swing breakout stock..." onkeyup="renderSwing()">
+<select id="swingSlotCap" onchange="renderSwing()">
+    <option value="20000">1-Slot Size: ₹20,000 (Target ~₹1,000 net)</option>
+    <option value="10000">2-Slot Size: ₹10,000 (Target ~₹500 net)</option>
+</select>
+</div>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>Grade</th>
+<th>Universe</th>
+<th>Stock</th>
+<th>Sector</th>
+<th>Buy Price</th>
+<th>1D %</th>
+<th>Vol Ratio</th>
+<th>GTT Target (+5.5%)</th>
+<th>GTT Stop-Loss (-2.5%)</th>
+<th>Shares</th>
+<th>Est. Net Profit</th>
+<th>Max Loss</th>
+<th>Exit Rule</th>
+</tr>
+</thead>
+<tbody id="swingBody">
+<tr><td colspan="13">Loading 2&ndash;5 Day Swing Breakout Scanner...</td></tr>
+</tbody>
+</table>
+</div>
 </div>
 
 <!-- EMERGING MOMENTUM WATCHLIST -->
@@ -739,6 +817,8 @@ let activeDataSource = "GitHub Pages";
 let top50 = [];
 let allRanking = [];
 let emergingList = [];
+let swingSignals = [];
+let swingBacktest = [];
 let sectorTop50 = [];
 let allocation = [];
 let signals = [];
@@ -1311,6 +1391,7 @@ async function loadAI(){
         renderSector();
         renderAllocation();
         runAutoAllocation();
+        renderSwing();
     }catch(e){
         aiData = [];
         aiByStock = {};
@@ -1423,6 +1504,157 @@ function renderEmerging(){
     </tr>`).join("");
 }
 
+function gradeBadge(grade){
+    const g = String(grade || "").toUpperCase();
+    if(g.indexOf("STRONG") !== -1) return '<span class="badge badge-strong">STRONG BREAKOUT</span>';
+    return '<span class="badge badge-watch">WATCH</span>';
+}
+
+function verdictBadge(v){
+    const s = String(v || "").toUpperCase();
+    if(s.indexOf("POSITIVE") !== -1) return '<span class="badge badge-up">' + esc(v) + '</span>';
+    if(s.indexOf("MARGINAL") !== -1) return '<span class="badge badge-pullback">' + esc(v) + '</span>';
+    return '<span class="badge badge-weak">' + esc(v || "N/A") + '</span>';
+}
+
+function buildFallbackSwingFromLocal(){
+    if(!top50 || !top50.length || !aiData || !aiData.length) return [];
+    const sectorMap = {};
+    (sectorTop50 || []).forEach(r => {
+        const sym = String(pick(r, ["Stock", "Symbol"])).trim().toUpperCase();
+        if(sym) sectorMap[sym] = pick(r, ["Sector"]) || "Other";
+    });
+    const out = [];
+    top50.forEach(r => {
+        const sym = String(pick(r, ["Stock", "Symbol"])).trim().toUpperCase();
+        const trend = String(pick(r, ["Current Trend", "Trend"])).trim().toUpperCase();
+        const px = parseFiniteNum(pick(r, ["Live Price", "Price"]));
+        const dma50 = parseFiniteNum(pick(r, ["50 DMA"]));
+        const ai = aiByStock[sym] || {};
+        const r1 = parseFiniteNum(pick(ai, ["1D Return %"]));
+        const vr = parseFiniteNum(pick(ai, ["Volume vs 20D Avg"]));
+        const d20h = parseFiniteNum(pick(ai, ["20D High Distance %"]));
+        if(trend !== "UP" || !Number.isFinite(px) || px <= 0 || px > 20000) return;
+        if(Number.isFinite(dma50) && px <= dma50) return;
+        if(!Number.isFinite(r1) || r1 < 1.5 || r1 > 7.0) return;
+        if(!Number.isFinite(vr) || vr < 1.5) return;
+        if(Number.isFinite(d20h) && d20h < -4.0) return;
+        out.push({
+            "Setup Grade": vr >= 2.0 ? "STRONG BREAKOUT" : "WATCH",
+            "Universe": "Plan 2 Top 50",
+            "Stock": sym,
+            "Sector": sectorMap[sym] || "Other",
+            "Buy Price": px,
+            "1D Return %": r1,
+            "Vol vs 20D Avg": vr,
+            "GTT Target (+5.5%)": Number((px * 1.055).toFixed(2)),
+            "GTT Stop-Loss (-2.5%)": Number((px * 0.975).toFixed(2)),
+            "Max Hold": "5 Trading Days",
+        });
+    });
+    out.sort((a, b) => (b["Vol vs 20D Avg"] - a["Vol vs 20D Avg"]) || (b["1D Return %"] - a["1D Return %"]));
+    return out;
+}
+
+function renderSwingBacktest(){
+    const el = document.getElementById("swingBacktestBody");
+    if(!el) return;
+    if(!swingBacktest || !swingBacktest.length){
+        el.innerHTML = '<tr><td colspan="12">Backtest summary not yet generated — run GitHub Action after uploading <code>swing_breakout_scanner.py</code> &amp; <code>run.yml</code>.</td></tr>';
+        return;
+    }
+    el.innerHTML = swingBacktest.map(r => {
+        const tgt = esc(pick(r, ["Target Hits"]) || "0");
+        const sl = esc(pick(r, ["SL Hits"]) || "0");
+        const tm = esc(pick(r, ["Time Exits"]) || "0");
+        const netAvg = parseFiniteNum(pick(r, ["Net Avg / Trade ₹"]));
+        const totNet = parseFiniteNum(pick(r, ["Total Net P&L ₹"]));
+        const totPct = parseFiniteNum(pick(r, ["Total Return %"]));
+        const netCls = Number.isFinite(netAvg) && netAvg > 0 ? "pos" : "neg";
+        const totCls = Number.isFinite(totNet) && totNet > 0 ? "pos" : "neg";
+        return `<tr>
+            <td><b>${esc(pick(r, ["Mode"]))}</b></td>
+            <td>${esc(pick(r, ["Period"]))}</td>
+            <td>${esc(pick(r, ["Total Trades"]))}</td>
+            <td>${num(pick(r, ["Win Rate %"]), 1)}%</td>
+            <td>${tgt} / ${sl} / ${tm}</td>
+            <td class="pos">${money(pick(r, ["Avg Win ₹"]))}</td>
+            <td class="neg">${money(pick(r, ["Avg Loss ₹"]))}</td>
+            <td class="${netCls}">${money(pick(r, ["Net Avg / Trade ₹"]))}</td>
+            <td><b>${num(pick(r, ["Profit Factor"]), 2)}</b></td>
+            <td class="${totCls}">${money(pick(r, ["Total Net P&L ₹"]))} (${Number.isFinite(totPct) ? (totPct > 0 ? "+" : "") + totPct.toFixed(1) + "%" : "0%"})</td>
+            <td class="neg">${num(pick(r, ["Max Drawdown %"]), 2)}%</td>
+            <td>${verdictBadge(pick(r, ["Verdict"]))}</td>
+        </tr>`;
+    }).join("");
+}
+
+function renderSwing(){
+    const el = document.getElementById("swingBody");
+    const cntEl = document.getElementById("swingCount");
+    if(!el) return;
+
+    const list = (swingSignals && swingSignals.length) ? swingSignals : buildFallbackSwingFromLocal();
+    if(cntEl) cntEl.textContent = list.length;
+
+    const q = String((document.getElementById("swingSearch") ? document.getElementById("swingSearch").value : "") || "").toLowerCase();
+    const slotCap = Number((document.getElementById("swingSlotCap") ? document.getElementById("swingSlotCap").value : "20000") || 20000);
+
+    const filtered = list.filter(r => {
+        const sym = String(pick(r, ["Stock", "Symbol"])).toLowerCase();
+        const sec = String(pick(r, ["Sector"])).toLowerCase();
+        return sym.includes(q) || sec.includes(q);
+    });
+
+    if(!filtered.length){
+        el.innerHTML = '<tr><td colspan="13">No active 2&ndash;5 day breakout setups today (market quiet or no stocks met volume &ge; 1.5&times; + 1D +1.5%..+7% criteria). Wait for the next clean setup.</td></tr>';
+        return;
+    }
+
+    el.innerHTML = filtered.map(r => {
+        const px = parseFiniteNum(pick(r, ["Buy Price", "Live Price"]));
+        const tgt = Number.isFinite(px) ? Number((px * 1.055).toFixed(2)) : NaN;
+        const sl = Number.isFinite(px) ? Number((px * 0.975).toFixed(2)) : NaN;
+        const shares = (Number.isFinite(px) && px > 0 && px <= slotCap) ? Math.floor(slotCap / px) : 0;
+        const invested = shares * (Number.isFinite(px) ? px : 0);
+        const fees = shares > 0 ? (invested * 0.0032 + 15.93) : 0;
+        const netProfit = shares > 0 ? (shares * (tgt - px) - fees) : 0;
+        const maxLoss = shares > 0 ? (shares * (px - sl) + fees) : 0;
+        const vr = parseFiniteNum(pick(r, ["Vol vs 20D Avg"]));
+
+        return `<tr>
+            <td>${gradeBadge(pick(r, ["Setup Grade"]))}</td>
+            <td>${esc(pick(r, ["Universe"]) || "—")}</td>
+            <td><b>${esc(pick(r, ["Stock"]))}</b></td>
+            <td>${esc(pick(r, ["Sector"]) || "—")}</td>
+            <td>${money(px)}</td>
+            <td>${signedPctCell(pick(r, ["1D Return %"]))}</td>
+            <td><b>${Number.isFinite(vr) ? vr.toFixed(2) + "x" : "—"}</b></td>
+            <td class="pos">${money(tgt)}</td>
+            <td class="neg">${money(sl)}</td>
+            <td>${shares > 0 ? shares : '<span class="neg">Price &gt; Slot</span>'}</td>
+            <td class="pos">${shares > 0 ? money(netProfit) : "—"}</td>
+            <td class="neg">${shares > 0 ? money(maxLoss) : "—"}</td>
+            <td>${esc(pick(r, ["Max Hold"]) || "5 Trading Days")}</td>
+        </tr>`;
+    }).join("");
+}
+
+async function loadSwing(){
+    try{
+        swingSignals = await loadCSV("swing_breakout_signals.csv");
+    }catch(e){
+        swingSignals = [];
+    }
+    try{
+        swingBacktest = await loadCSV("swing_backtest_summary.csv");
+    }catch(e){
+        swingBacktest = [];
+    }
+    renderSwingBacktest();
+    renderSwing();
+}
+
 async function loadEmerging(){
     try{
         allRanking = await loadCSV("live_plan2_ranking.csv");
@@ -1519,7 +1751,7 @@ async function loadDashboard(){
             );
         }
 
-        await Promise.all([loadAI(), loadResearch(), loadEmerging()]);
+        await Promise.all([loadAI(), loadResearch(), loadEmerging(), loadSwing()]);
     }catch(error){
         console.error("Dashboard error:", error);
         setStatusBar("err", `<b>Dashboard Script Error:</b> ${esc(error && error.message ? error.message : error)}`);
