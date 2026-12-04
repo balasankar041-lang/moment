@@ -54,6 +54,9 @@ jobs:
       - name: Run ₹20,000 capital execution allocation
         run: python capital_execution_test.py
 
+      - name: Run 2-5 Day Breakout Swing Scanner & Backtest
+        run: python swing_breakout_scanner.py
+
       - name: Save live dashboard data
         run: |
           git config user.name "github-actions[bot]"
@@ -71,6 +74,8 @@ jobs:
           git add stock_research_sources.csv
           git add capital_auto_allocation.csv
           git add capital_execution_test.csv
+          git add swing_breakout_signals.csv
+          git add swing_backtest_summary.csv
           git add ipo_watchlist.csv ipo_watch.csv 2>/dev/null || true
 
           if [ -f ipo_auto_discovered.csv ]; then
@@ -113,6 +118,8 @@ jobs:
           test -f ipo_watch.csv
           test -f capital_auto_allocation.csv
           test -f capital_execution_test.csv
+          test -f swing_breakout_signals.csv
+          test -f swing_backtest_summary.csv
           test -f advanced_market_intelligence.csv
           test -f market_intelligence_summary.csv
           test -f stock_research_ai.csv
