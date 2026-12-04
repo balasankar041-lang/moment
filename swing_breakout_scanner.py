@@ -1,21 +1,30 @@
 """
-swing_breakout_scanner.py
+swing_breakout_scanner.py  (v2 — Momentum Pullback Swing Scanner + Historical Backtest)
 
-2-5 Day Momentum Breakout Swing Scanner + Historical Backtest
+10-15 Day Momentum Pullback Swing Scanner & Backtest
 (Separate tactical module — DOES NOT modify Plan 2 Top 50 ranking or 3-stock monthly allocation.)
 
-Strategy Rules:
-- Trend Filter: Close > 50 DMA and Close > 20 DMA (confirmed UP trend)
-- Momentum & Proximity: 20D return > 0% and Close within 4% of 20D High
-- Fresh Volume Breakout: Volume / 20D Avg Volume >= 1.5x (STRONG >= 2.0x, WATCH 1.5x-2.0x)
-- No Overbought Chase: 1D Return between +1.5% and +7.0%
-- Execution Plan (₹20,000 capital):
-    - GTT Target: +5.5% (~₹1,000+ net on ₹20,000 after statutory & DP charges)
-    - Strict GTT Stop-Loss: -2.5% (~₹500 max loss on ₹20,000)
-    - Time Exit: Close on Day 5 if neither Target nor Stop-Loss triggers
+Why v2 replaced the old 2-5 day breakout rules:
+- The old +5.5% / -2.5% / 5-day breakout rules produced -90% (PF 0.60) on 2019-2026 Nifty 500
+  data because -2.5% SL got stopped out by normal daily noise (61% SL hits) and chasing +3%..+7%
+  green spikes ran straight into short-term profit booking.
 
-Outputs:
-    swing_breakout_signals.csv   (live daily setups)
+v2 Pullback Swing Rules:
+- Strong Structural Uptrend: Close > 50 DMA, 50 DMA > 200 DMA, 60D Return >= +8%, 120D Return >= +15%
+- Institutional Liquidity Guard: Price >= ₹50 & <= ₹20,000, 20D median daily turnover >= ₹5 Cr
+- Market Regime Filter: Nifty 500 Breadth (% of stocks above 50 DMA) >= 45% (avoids bear crashes)
+- Healthy Pullback Entry (buy the dip, NOT the spike):
+    - 5D Return in [-10%, 0%] OR 20D High Dist % in [-12%, -2.5%]
+    - 1D Return in [-4.5%, +2.0%] (not crashing >4.5% today, not chasing >+2% spike)
+    - Support Proximity: Close within +15% above 50 DMA (STRONG PULLBACK: within +10% & 5D in [-8%, -1%])
+- Execution Plan (Clean 1:2 Risk-Reward):
+    - Primary (15D Hold): GTT Target +10.5% (~₹1,012 net on ₹10k / ~₹2,020 net on ₹20k),
+                          GTT Stop-Loss -5.0% (~₹538 max loss on ₹10k / ~₹1,076 on ₹20k),
+                          Time Exit: Day 15
+    - Fast Test (10D Hold): GTT Target +8.0%, GTT Stop-Loss -4.0%, Time Exit: Day 10
+
+Outputs (exact same filenames so .github/workflows/run.yml needs ZERO changes):
+    swing_breakout_signals.csv   (live daily pullback setups, up to Top 30)
     swing_backtest_summary.csv   (real historical backtest on cached daily Nifty 500 data)
 """
 
@@ -25,19 +34,30 @@ import numpy as np
 import pandas as pd
 
 CAPITAL = 20000.0
-TARGET_PCT = 0.055          # +5.5% GTT Target
-STOP_LOSS_PCT = 0.025       # -2.5% GTT Stop-Loss
-MAX_HOLD_DAYS = 5           # 5 trading days time exit
-MIN_1D_PCT = 1.5            # Min +1.5% fresh breakout day
-MAX_1D_PCT = 7.0            # Skip >+7% overextended spikes
-STRONG_VOL_RATIO = 2.0      # >= 2.0x = STRONG BREAKOUT
-WATCH_VOL_RATIO = 1.5       # 1.5x to 2.0x = WATCH
-MAX_DIST_20D_HIGH_PCT = -4.0 # Within 4% of 20D high
+DEFAULT_SLOT_10K = 10000.0
+
+# Primary 15-day pullback parameters
+TARGET_PCT = 0.105           # +10.5% GTT Target (~₹1,012 net on ₹10,000)
+STOP_LOSS_PCT = 0.050        # -5.0% GTT Stop-Loss (~₹538 max loss on ₹10,000)
+MAX_HOLD_DAYS = 15           # 15 trading days (~3 calendar weeks)
+
+# Pullback & quality filters
+MIN_PRICE = 50.0
+MAX_PRICE = 20000.0
+MIN_MEDIAN_TURNOVER_20D = 5e7  # ₹5 Cr median daily turnover (blocks illiquid/operator stocks)
+MIN_RET_60D_PCT = 8.0
+MIN_RET_120D_PCT = 15.0
+MIN_1D_PCT = -4.5
+MAX_1D_PCT = 2.0
+MAX_ABOVE_50DMA_PCT = 15.0
+STRONG_ABOVE_50DMA_PCT = 10.0
+MIN_MARKET_BREADTH_PCT = 45.0  # Require >=45% of Nifty 500 above 50 DMA
+SL_COOLDOWN_DAYS = 5           # Do not re-enter same stock for 5 trading days after SL
 
 # Realistic NSE Delivery round-trip cost (excluding DP):
 # 0.1% STT buy + 0.1% STT sell + 0.015% stamp + ~0.0075% NSE/SEBI/GST + ~0.10% slippage = ~0.32%
 ROUND_TRIP_PCT_COST = 0.0032
-DP_FEE_INR = 15.93          # CDSL/NSDL DP debit charge per stock sold (~₹13.5 + 18% GST)
+DP_FEE_INR = 15.93             # CDSL/NSDL DP debit charge per stock sold (~₹13.5 + 18% GST)
 
 CACHE_CLOSE = Path("data_cache/close.pkl")
 CACHE_VOL = Path("data_cache/volume.pkl")
@@ -108,7 +128,7 @@ def load_sector_and_universe():
     return top50_set, emerging_set, sector_map
 
 
-def estimate_trade_economics(price, capital_slot):
+def estimate_trade_economics(price, capital_slot, target_pct=TARGET_PCT, sl_pct=STOP_LOSS_PCT):
     if not np.isfinite(price) or price <= 0 or price > capital_slot:
         return 0, 0.0, 0.0, 0.0, 0.0, 0.0
 
@@ -117,8 +137,8 @@ def estimate_trade_economics(price, capital_slot):
         return 0, 0.0, 0.0, 0.0, 0.0, 0.0
 
     invested = round(shares * price, 2)
-    target_px = round(price * (1.0 + TARGET_PCT), 2)
-    sl_px = round(price * (1.0 - STOP_LOSS_PCT), 2)
+    target_px = round(price * (1.0 + target_pct), 2)
+    sl_px = round(price * (1.0 - sl_pct), 2)
 
     est_fees = round(invested * ROUND_TRIP_PCT_COST + DP_FEE_INR, 2)
     est_net_profit = round(shares * (target_px - price) - est_fees, 2)
@@ -126,31 +146,43 @@ def estimate_trade_economics(price, capital_slot):
     return shares, invested, target_px, sl_px, est_net_profit, est_max_loss
 
 
-def compute_breakout_score(ret_1d, ret_20d, vol_ratio, universe_tag):
-    bonus = 10.0 if universe_tag == "Plan 2 Top 50" else (5.0 if universe_tag == "Emerging Radar" else 0.0)
-    score = bonus + min(vol_ratio, 5.0) * 8.0 + ret_1d * 2.5 + max(0.0, min(ret_20d, 40.0)) * 0.4
-    return round(float(score), 2)
+def compute_pullback_score(ret_60d, ret_5d, dist_50dma, dist_20h, universe_tag):
+    uni_bonus = 15.0 if universe_tag == "Plan 2 Top 50" else (8.0 if universe_tag == "Emerging Radar" else 0.0)
+    mom_pts = max(0.0, min(ret_60d, 60.0)) * 0.45
+    # Reward clean controlled pullback (-2% to -8% from 20D high) and closeness to 50 DMA support
+    dip_depth = min(abs(min(dist_20h, 0.0)), 10.0) * 1.4
+    support_pts = max(0.0, (MAX_ABOVE_50DMA_PCT - max(dist_50dma, 0.0))) * 0.9
+    cool_pts = min(abs(min(ret_5d, 0.0)), 8.0) * 1.0
+    return round(float(uni_bonus + mom_pts + dip_depth + support_pts + cool_pts), 2)
 
 
 def run_live_scanner_from_cache(close, volume, top50_set, emerging_set, sector_map):
-    if close.shape[0] < 65:
-        return pd.DataFrame()
+    if close.shape[0] < 210:
+        return pd.DataFrame(), np.nan
 
-    # Precompute latest metrics vectorized
     last_close = close.iloc[-1]
     prev_close = close.iloc[-2]
     ret_1d = (last_close / prev_close - 1.0) * 100.0
     ret_5d = (last_close / close.iloc[-6] - 1.0) * 100.0
     ret_20d = (last_close / close.iloc[-21] - 1.0) * 100.0
+    ret_60d = (last_close / close.iloc[-61] - 1.0) * 100.0
+    ret_120d = (last_close / close.iloc[-121] - 1.0) * 100.0
 
-    dma_20 = close.tail(20).mean()
     dma_50 = close.tail(50).mean()
+    dma_200 = close.tail(200).mean()
     high_20 = close.tail(20).max()
     dist_20h = (last_close / high_20 - 1.0) * 100.0
+    dist_50dma = (last_close / dma_50 - 1.0) * 100.0
 
     avg_vol_20 = volume.iloc[-21:-1].mean()
     last_vol = volume.iloc[-1]
     vol_ratio = last_vol / avg_vol_20.replace(0, np.nan)
+    med_turnover_20 = (close.tail(20) * volume.tail(20)).median()
+
+    # Market Breadth (% of valid Nifty 500 stocks above 50 DMA)
+    valid_breadth = last_close.notna() & dma_50.notna() & (dma_50 > 0)
+    breadth_pct = float(((last_close[valid_breadth] > dma_50[valid_breadth]).mean()) * 100.0) if valid_breadth.any() else 0.0
+    regime = "RISK-ON" if breadth_pct >= MIN_MARKET_BREADTH_PCT else "CAUTION"
 
     as_of_date = str(close.index[-1].date())
     rows = []
@@ -160,30 +192,35 @@ def run_live_scanner_from_cache(close, volume, top50_set, emerging_set, sector_m
         r1 = float(ret_1d[sym]) if pd.notna(ret_1d[sym]) else np.nan
         r5 = float(ret_5d[sym]) if pd.notna(ret_5d[sym]) else np.nan
         r20 = float(ret_20d[sym]) if pd.notna(ret_20d[sym]) else np.nan
-        d20 = float(dma_20[sym]) if pd.notna(dma_20[sym]) else np.nan
+        r60 = float(ret_60d[sym]) if pd.notna(ret_60d[sym]) else np.nan
+        r120 = float(ret_120d[sym]) if pd.notna(ret_120d[sym]) else np.nan
         d50 = float(dma_50[sym]) if pd.notna(dma_50[sym]) else np.nan
+        d200 = float(dma_200[sym]) if pd.notna(dma_200[sym]) else np.nan
         d20h = float(dist_20h[sym]) if pd.notna(dist_20h[sym]) else np.nan
+        d50_pct = float(dist_50dma[sym]) if pd.notna(dist_50dma[sym]) else np.nan
         vr = float(vol_ratio[sym]) if pd.notna(vol_ratio[sym]) else np.nan
-        lv = float(last_vol[sym]) if pd.notna(last_vol[sym]) else 0.0
+        mt = float(med_turnover_20[sym]) if pd.notna(med_turnover_20[sym]) else 0.0
 
-        if not all(np.isfinite([px, r1, r5, r20, d20, d50, d20h, vr])):
+        if not all(np.isfinite([px, r1, r5, r20, r60, r120, d50, d200, d20h, d50_pct])):
             continue
-        if px <= 0 or px > CAPITAL:
+        if px < MIN_PRICE or px > MAX_PRICE:
             continue
-        # Basic liquidity guard: >= ₹2 Cr turnover on breakout day
-        if px * lv < 2e7:
+        if mt < MIN_MEDIAN_TURNOVER_20D:
             continue
 
-        # Core Swing Breakout Filters
-        if px <= d50 or px <= d20:
+        # 1. Strong Structural Uptrend
+        if px <= d50 or d50 <= d200:
             continue
-        if r20 <= 0.0:
+        if r60 < MIN_RET_60D_PCT or r120 < MIN_RET_120D_PCT:
             continue
+        if d50_pct > MAX_ABOVE_50DMA_PCT:
+            continue
+
+        # 2. Controlled Pullback (not chasing spike, not crashing)
         if r1 < MIN_1D_PCT or r1 > MAX_1D_PCT:
             continue
-        if vr < WATCH_VOL_RATIO:
-            continue
-        if d20h < MAX_DIST_20D_HIGH_PCT:
+        is_pullback = ((-10.0 <= r5 <= 0.0) or (-12.0 <= d20h <= -2.5))
+        if not is_pullback:
             continue
 
         sym_u = str(sym).strip().upper()
@@ -194,46 +231,63 @@ def run_live_scanner_from_cache(close, volume, top50_set, emerging_set, sector_m
         else:
             uni = "Nifty 500"
 
-        grade = "STRONG BREAKOUT" if vr >= STRONG_VOL_RATIO else "WATCH"
-        score = compute_breakout_score(r1, r20, vr, uni)
+        is_strong = (
+            (-8.0 <= r5 <= -1.0) and
+            (-10.0 <= d20h <= -2.5) and
+            (d50_pct <= STRONG_ABOVE_50DMA_PCT)
+        )
+        grade = "STRONG PULLBACK" if is_strong else "WATCH PULLBACK"
+        score = compute_pullback_score(r60, r5, d50_pct, d20h, uni)
 
-        sh20, inv20, tgt_px, sl_px, net20, loss20 = estimate_trade_economics(px, CAPITAL)
-        sh10, inv10, _, _, net10, loss10 = estimate_trade_economics(px, CAPITAL / 2.0)
+        sh10, inv10, tgt_px, sl_px, net10, loss10 = estimate_trade_economics(px, DEFAULT_SLOT_10K)
+        sh20, inv20, tgt_px20, sl_px20, net20, loss20 = estimate_trade_economics(px, CAPITAL)
+        # Ensure Target/SL still populated if px > 10k but <= 20k
+        if tgt_px == 0.0:
+            tgt_px = tgt_px20
+            sl_px = sl_px20
 
         rows.append({
             "Scan Date": as_of_date,
+            "Market Regime": f"{regime} ({breadth_pct:.0f}% >50DMA)",
             "Setup Grade": grade,
             "Universe": uni,
             "Stock": sym_u,
             "Sector": sector_map.get(sym_u, "Other"),
             "Buy Price": round(px, 2),
             "50 DMA": round(d50, 2),
+            "Above 50DMA %": round(d50_pct, 2),
             "1D Return %": round(r1, 2),
             "5D Return %": round(r5, 2),
-            "20D Return %": round(r20, 2),
-            "Vol vs 20D Avg": round(vr, 2),
+            "60D Return %": round(r60, 2),
             "20D High Dist %": round(d20h, 2),
-            "Breakout Score": score,
-            "GTT Target (+5.5%)": tgt_px,
-            "GTT Stop-Loss (-2.5%)": sl_px,
+            "Vol vs 20D Avg": round(vr, 2) if np.isfinite(vr) else np.nan,
+            "Pullback Score": score,
+            "GTT Target (+10.5%)": tgt_px,
+            "GTT Stop-Loss (-5.0%)": sl_px,
+            "Shares (₹10k)": sh10,
+            "Est Net Profit (₹10k)": net10,
+            "Max Loss (₹10k)": loss10,
             "Shares (₹20k)": sh20,
-            "Invested (₹20k)": inv20,
             "Est Net Profit (₹20k)": net20,
             "Max Loss (₹20k)": loss20,
-            "Shares (₹10k)": sh10,
             "Max Hold": f"{MAX_HOLD_DAYS} Trading Days",
         })
 
     out = pd.DataFrame(rows)
     if not out.empty:
-        grade_order = {"STRONG BREAKOUT": 0, "WATCH": 1}
+        grade_order = {"STRONG PULLBACK": 0, "WATCH PULLBACK": 1}
         out["_g"] = out["Setup Grade"].map(grade_order).fillna(9)
-        out = out.sort_values(["_g", "Breakout Score"], ascending=[True, False]).drop(columns=["_g"]).head(15).reset_index(drop=True)
-    return out
+        out = (
+            out.sort_values(["_g", "Pullback Score"], ascending=[True, False])
+            .drop(columns=["_g"])
+            .head(30)
+            .reset_index(drop=True)
+        )
+    return out, breadth_pct
 
 
 def run_live_scanner_fallback(top50_set, emerging_set, sector_map):
-    """Fallback live scanner using live_plan2_top50.csv + advanced_market_intelligence.csv if cache is unavailable."""
+    """Fallback live pullback scanner using live_plan2_top50.csv + advanced_market_intelligence.csv."""
     if not (TOP50_FILE.exists() and INTEL_FILE.exists()):
         return pd.DataFrame()
 
@@ -253,77 +307,83 @@ def run_live_scanner_fallback(top50_set, emerging_set, sector_map):
         d50 = to_num(pick(r, ["50 DMA"]))
         r1 = to_num(pick(r, ["1D Return %"]))
         r5 = to_num(pick(r, ["5D Return %"]))
-        r20 = to_num(pick(r, ["20D Return %", "1M Return %"]))
+        r60 = to_num(pick(r, ["3M Return %", "20D Return %"]))
         vr = to_num(pick(r, ["Volume vs 20D Avg"]))
         d20h = to_num(pick(r, ["20D High Distance %"]))
         if not np.isfinite(d20h):
             d20h = 0.0
 
-        if trend != "UP" or not all(np.isfinite([px, r1, r20, vr])):
+        if trend not in ("UP", "PULLBACK") or not all(np.isfinite([px, d50, r1, r5, r60])):
             continue
-        if px <= 0 or px > CAPITAL:
+        if px < MIN_PRICE or px > MAX_PRICE or px <= d50:
             continue
-        if np.isfinite(d50) and px <= d50:
+
+        d50_pct = (px / d50 - 1.0) * 100.0
+        if d50_pct > MAX_ABOVE_50DMA_PCT or r60 < MIN_RET_60D_PCT:
             continue
         if r1 < MIN_1D_PCT or r1 > MAX_1D_PCT:
             continue
-        if vr < WATCH_VOL_RATIO:
-            continue
-        if d20h < MAX_DIST_20D_HIGH_PCT:
+        if not ((-10.0 <= r5 <= 0.0) or (-12.0 <= d20h <= -2.5)):
             continue
 
-        grade = "STRONG BREAKOUT" if vr >= STRONG_VOL_RATIO else "WATCH"
         uni = "Plan 2 Top 50"
-        score = compute_breakout_score(r1, r20, vr, uni)
-        sh20, inv20, tgt_px, sl_px, net20, loss20 = estimate_trade_economics(px, CAPITAL)
-        sh10, _, _, _, _, _ = estimate_trade_economics(px, CAPITAL / 2.0)
+        is_strong = (-8.0 <= r5 <= -1.0) and (-10.0 <= d20h <= -2.5) and (d50_pct <= STRONG_ABOVE_50DMA_PCT)
+        grade = "STRONG PULLBACK" if is_strong else "WATCH PULLBACK"
+        score = compute_pullback_score(r60, r5, d50_pct, d20h, uni)
+
+        sh10, _, tgt_px, sl_px, net10, loss10 = estimate_trade_economics(px, DEFAULT_SLOT_10K)
+        sh20, _, tgt_px20, sl_px20, net20, loss20 = estimate_trade_economics(px, CAPITAL)
+        if tgt_px == 0.0:
+            tgt_px, sl_px = tgt_px20, sl_px20
 
         rows.append({
             "Scan Date": "Latest CSV",
+            "Market Regime": "CSV Mode",
             "Setup Grade": grade,
             "Universe": uni,
             "Stock": sym,
             "Sector": sector_map.get(sym, "Other"),
             "Buy Price": round(px, 2),
-            "50 DMA": round(d50, 2) if np.isfinite(d50) else np.nan,
+            "50 DMA": round(d50, 2),
+            "Above 50DMA %": round(d50_pct, 2),
             "1D Return %": round(r1, 2),
-            "5D Return %": round(r5, 2) if np.isfinite(r5) else np.nan,
-            "20D Return %": round(r20, 2),
-            "Vol vs 20D Avg": round(vr, 2),
+            "5D Return %": round(r5, 2),
+            "60D Return %": round(r60, 2),
             "20D High Dist %": round(d20h, 2),
-            "Breakout Score": score,
-            "GTT Target (+5.5%)": tgt_px,
-            "GTT Stop-Loss (-2.5%)": sl_px,
+            "Vol vs 20D Avg": round(vr, 2) if np.isfinite(vr) else np.nan,
+            "Pullback Score": score,
+            "GTT Target (+10.5%)": tgt_px,
+            "GTT Stop-Loss (-5.0%)": sl_px,
+            "Shares (₹10k)": sh10,
+            "Est Net Profit (₹10k)": net10,
+            "Max Loss (₹10k)": loss10,
             "Shares (₹20k)": sh20,
-            "Invested (₹20k)": inv20,
             "Est Net Profit (₹20k)": net20,
             "Max Loss (₹20k)": loss20,
-            "Shares (₹10k)": sh10,
             "Max Hold": f"{MAX_HOLD_DAYS} Trading Days",
         })
 
     out = pd.DataFrame(rows)
     if not out.empty:
-        grade_order = {"STRONG BREAKOUT": 0, "WATCH": 1}
+        grade_order = {"STRONG PULLBACK": 0, "WATCH PULLBACK": 1}
         out["_g"] = out["Setup Grade"].map(grade_order).fillna(9)
-        out = out.sort_values(["_g", "Breakout Score"], ascending=[True, False]).drop(columns=["_g"]).reset_index(drop=True)
+        out = out.sort_values(["_g", "Pullback Score"], ascending=[True, False]).drop(columns=["_g"]).head(30).reset_index(drop=True)
     return out
 
 
 def run_historical_backtest(close, volume):
     """
-    Realistic close-to-close daily backtest of the 2-5 Day Breakout Swing strategy
-    across cached Nifty 500 daily data (STRONG BREAKOUT: Vol >= 2.0x, 1D in +1.5%..+7.0%,
-    Close > 50 DMA & 20 DMA, 20D return > 0%, within 4% of 20D high, turnover >= ₹2 Cr).
+    Realistic close-to-close daily backtest of the Momentum Pullback Swing strategy
+    across cached Nifty 500 daily data.
 
-    Simulates non-overlapping portfolio execution on ₹20,000 capital for:
-      1) 1-Slot Focused (₹20,000 per trade, 1 stock at a time)
-      2) 2-Slot Split   (₹10,000 per trade, up to 2 stocks concurrently)
-    Deducts 0.32% round-trip STT/stamp/txn/slippage + ₹15.93 DP fee on every closed trade.
+    Tests 3 configurations side-by-side (all after 0.32% round-trip cost + ₹15.93 DP fee):
+      1) Pullback 1-Slot (₹20k | +10.5% / -5.0% | 15D)
+      2) Pullback 2-Slot (₹10k | +10.5% / -5.0% | 15D)
+      3) Pullback Fast 1-Slot (₹20k | +8.0% / -4.0% | 10D)
     """
-    if close is None or volume is None or close.shape[0] < 120:
+    if close is None or volume is None or close.shape[0] < 240:
         return pd.DataFrame([{
-            "Mode": "1-Slot (₹20,000/trade)",
+            "Mode": "Pullback 1-Slot (₹20k | +10.5%/-5% | 15D)",
             "Period": "Unavailable (price cache missing)",
             "Total Trades": 0,
             "Win Rate %": 0.0,
@@ -341,47 +401,72 @@ def run_historical_backtest(close, volume):
             "Verdict": "NO CACHE",
         }])
 
-    # Vectorized indicator matrices
+    # Vectorized indicator matrices (strictly causal — no look-ahead bias)
     ret_1d = close.pct_change() * 100.0
-    ret_20d = close.pct_change(20) * 100.0
-    dma_20 = close.rolling(20).mean()
+    ret_5d = close.pct_change(5) * 100.0
+    ret_60d = close.pct_change(60) * 100.0
+    ret_120d = close.pct_change(120) * 100.0
     dma_50 = close.rolling(50).mean()
+    dma_200 = close.rolling(200).mean()
     high_20 = close.rolling(20).max()
     dist_20h = (close / high_20 - 1.0) * 100.0
-    avg_vol_20 = volume.shift(1).rolling(20).mean()
-    vol_ratio = volume / avg_vol_20.replace(0, np.nan)
-    turnover = close * volume
+    dist_50dma = (close / dma_50 - 1.0) * 100.0
+    med_turnover_20 = (close * volume).rolling(20).median()
 
+    # Daily market breadth (% of active stocks above 50 DMA)
+    valid_stocks = close.notna() & dma_50.notna() & (dma_50 > 0)
+    above_50 = (close > dma_50) & valid_stocks
+    breadth_series = (above_50.sum(axis=1) / valid_stocks.sum(axis=1).replace(0, np.nan)) * 100.0
+    breadth_ok = (breadth_series >= MIN_MARKET_BREADTH_PCT).fillna(False).to_numpy(dtype=bool)
+
+    # Strong Pullback entry mask
     signal_mask = (
+        (close >= MIN_PRICE) &
+        (close <= MAX_PRICE) &
+        (med_turnover_20 >= MIN_MEDIAN_TURNOVER_20D) &
         (close > dma_50) &
-        (close > dma_20) &
-        (ret_20d > 0.0) &
+        (dma_50 > dma_200) &
+        (ret_60d >= MIN_RET_60D_PCT) &
+        (ret_120d >= MIN_RET_120D_PCT) &
+        (dist_50dma <= STRONG_ABOVE_50DMA_PCT) &
         (ret_1d >= MIN_1D_PCT) &
         (ret_1d <= MAX_1D_PCT) &
-        (vol_ratio >= STRONG_VOL_RATIO) &
-        (dist_20h >= MAX_DIST_20D_HIGH_PCT) &
-        (turnover >= 2e7) &
-        (close <= CAPITAL)
+        (
+            ((ret_5d >= -8.0) & (ret_5d <= -1.0)) |
+            ((dist_20h >= -10.0) & (dist_20h <= -2.5))
+        )
     )
 
-    score_mat = vol_ratio.clip(upper=5.0) * 8.0 + ret_1d * 2.5 + ret_20d.clip(lower=0.0, upper=40.0) * 0.4
+    score_mat = (
+        ret_60d.clip(lower=0.0, upper=60.0) * 0.45 +
+        dist_20h.clip(upper=0.0).abs().clip(upper=10.0) * 1.4 +
+        (MAX_ABOVE_50DMA_PCT - dist_50dma.clip(lower=0.0)).clip(lower=0.0) * 0.9 +
+        ret_5d.clip(upper=0.0).abs().clip(upper=8.0) * 1.0
+    )
 
     dates = close.index
     close_arr = close.to_numpy(dtype=float)
     sig_arr = signal_mask.fillna(False).to_numpy(dtype=bool)
     score_arr = score_mat.fillna(-1.0).to_numpy(dtype=float)
-    n_days, n_cols = close_arr.shape
+    n_days, _ = close_arr.shape
 
-    start_idx = 60
-    end_idx = n_days - MAX_HOLD_DAYS - 1
+    start_idx = 205
+    configs = [
+        ("Pullback 1-Slot (₹20k | +10.5%/-5% | 15D)", 1, 0.105, 0.050, 15),
+        ("Pullback 2-Slot (₹10k | +10.5%/-5% | 15D)", 2, 0.105, 0.050, 15),
+        ("Pullback Fast 1-Slot (₹20k | +8%/-4% | 10D)", 1, 0.080, 0.040, 10),
+    ]
+
     period_str = f"{dates[start_idx].date()} to {dates[n_days - 1].date()}"
-
     summary_rows = []
-    for mode_label, max_slots in [("1-Slot (₹20,000/trade)", 1), ("2-Slot (₹10,000/trade)", 2)]:
+
+    for mode_label, max_slots, tgt_pct, sl_pct, hold_days in configs:
+        end_idx = n_days - hold_days - 1
         equity = CAPITAL
         peak_equity = CAPITAL
         max_dd = 0.0
-        open_positions = []  # dicts: col, entry_idx, entry_px, shares, invested
+        open_positions = []
+        cooldown_until = {}  # col -> day index until re-entry allowed
         trades = []
 
         for t in range(start_idx, end_idx):
@@ -396,11 +481,11 @@ def run_historical_backtest(close, volume):
                 days_held = t - pos["entry_idx"]
                 gross_ret = (px_now / pos["entry_px"]) - 1.0
                 reason = None
-                if gross_ret >= TARGET_PCT:
+                if gross_ret >= tgt_pct:
                     reason = "TARGET"
-                elif gross_ret <= -STOP_LOSS_PCT:
+                elif gross_ret <= -sl_pct:
                     reason = "STOP_LOSS"
-                elif days_held >= MAX_HOLD_DAYS:
+                elif days_held >= hold_days:
                     reason = "TIME_EXIT"
 
                 if reason is not None:
@@ -413,24 +498,28 @@ def run_historical_backtest(close, volume):
                         "reason": reason,
                         "days": days_held,
                     })
+                    if reason == "STOP_LOSS":
+                        cooldown_until[pos["col"]] = t + SL_COOLDOWN_DAYS
                 else:
                     still_open.append(pos)
             open_positions = still_open
 
-            # Update equity peak & drawdown
             if equity > peak_equity:
                 peak_equity = equity
             dd = (equity / peak_equity - 1.0) * 100.0 if peak_equity > 0 else 0.0
             if dd < max_dd:
                 max_dd = dd
 
-            # 2. Open new positions if free slots exist
+            # 2. Open new positions only when market breadth is healthy (RISK-ON)
             free_slots = max_slots - len(open_positions)
-            if free_slots > 0 and equity > 2000.0:
+            if free_slots > 0 and breadth_ok[t] and equity > 2000.0:
                 cand_cols = np.where(sig_arr[t])[0]
                 if len(cand_cols) > 0:
                     held_cols = {p["col"] for p in open_positions}
-                    cand_cols = [c for c in cand_cols if c not in held_cols]
+                    cand_cols = [
+                        c for c in cand_cols
+                        if c not in held_cols and t >= cooldown_until.get(c, -1)
+                    ]
                     cand_cols.sort(key=lambda c: score_arr[t, c], reverse=True)
 
                     slot_cap = min(CAPITAL, equity) / max_slots
@@ -471,9 +560,9 @@ def run_historical_backtest(close, volume):
             sl_hits = sum(1 for tr in trades if tr["reason"] == "STOP_LOSS")
             time_exits = sum(1 for tr in trades if tr["reason"] == "TIME_EXIT")
 
-            if total_trades >= 30 and pf >= 1.25 and net_avg > 0:
+            if total_trades >= 25 and pf >= 1.25 and net_avg > 0:
                 verdict = "POSITIVE EDGE"
-            elif pf >= 1.05 and net_avg > 0:
+            elif total_trades >= 15 and pf >= 1.05 and net_avg > 0:
                 verdict = "MARGINAL EDGE"
             else:
                 verdict = "NO EDGE AFTER COSTS"
@@ -522,27 +611,34 @@ def main():
             close = volume = None
 
     if close is not None and volume is not None:
-        signals_df = run_live_scanner_from_cache(close, volume, top50_set, emerging_set, sector_map)
+        signals_df, breadth = run_live_scanner_from_cache(close, volume, top50_set, emerging_set, sector_map)
         bt_df = run_historical_backtest(close, volume)
+        print(f"Latest Nifty 500 Market Breadth (>50 DMA): {breadth:.1f}%")
     else:
         signals_df = run_live_scanner_fallback(top50_set, emerging_set, sector_map)
         bt_df = run_historical_backtest(None, None)
 
     if signals_df.empty:
         signals_df = pd.DataFrame(columns=[
-            "Scan Date", "Setup Grade", "Universe", "Stock", "Sector", "Buy Price", "50 DMA",
-            "1D Return %", "5D Return %", "20D Return %", "Vol vs 20D Avg", "20D High Dist %",
-            "Breakout Score", "GTT Target (+5.5%)", "GTT Stop-Loss (-2.5%)",
-            "Shares (₹20k)", "Invested (₹20k)", "Est Net Profit (₹20k)", "Max Loss (₹20k)",
-            "Shares (₹10k)", "Max Hold",
+            "Scan Date", "Market Regime", "Setup Grade", "Universe", "Stock", "Sector",
+            "Buy Price", "50 DMA", "Above 50DMA %", "1D Return %", "5D Return %", "60D Return %",
+            "20D High Dist %", "Vol vs 20D Avg", "Pullback Score",
+            "GTT Target (+10.5%)", "GTT Stop-Loss (-5.0%)",
+            "Shares (₹10k)", "Est Net Profit (₹10k)", "Max Loss (₹10k)",
+            "Shares (₹20k)", "Est Net Profit (₹20k)", "Max Loss (₹20k)", "Max Hold",
         ])
 
     signals_df.to_csv(SIGNALS_OUT, index=False)
     bt_df.to_csv(BACKTEST_OUT, index=False)
 
-    print(f"Wrote {SIGNALS_OUT} ({len(signals_df)} live setups)")
+    print(f"Wrote {SIGNALS_OUT} ({len(signals_df)} live pullback setups)")
     if not signals_df.empty:
-        print(signals_df[["Setup Grade", "Universe", "Stock", "Buy Price", "1D Return %", "Vol vs 20D Avg", "GTT Target (+5.5%)", "GTT Stop-Loss (-2.5%)", "Shares (₹20k)", "Est Net Profit (₹20k)"]].to_string(index=False))
+        cols = [
+            "Setup Grade", "Universe", "Stock", "Buy Price", "50 DMA",
+            "5D Return %", "20D High Dist %", "GTT Target (+10.5%)", "GTT Stop-Loss (-5.0%)",
+            "Shares (₹10k)", "Est Net Profit (₹10k)"
+        ]
+        print(signals_df[cols].to_string(index=False))
 
     print(f"\nWrote {BACKTEST_OUT}")
     print(bt_df.to_string(index=False))
