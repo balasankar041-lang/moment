@@ -1,3 +1,4 @@
 Mode,Period,Total Trades,Win Rate %,Target Hits,SL Hits,Time Exits,Avg Win ₹,Avg Loss ₹,Net Avg / Trade ₹,Profit Factor,Total Net P&L ₹,Total Return %,Max Drawdown %,Avg Hold Days,Verdict
-"1-Slot (₹20,000/trade)",2019-04-01 to 2026-12-04,153,29.4,27,93,33,606.55,-419.93,-118.03,0.6,-18058.14,-90.29,-91.98,2.63,NO EDGE AFTER COSTS
-"2-Slot (₹10,000/trade)",2019-04-01 to 2026-12-04,250,26.0,42,153,55,260.61,-189.15,-72.22,0.48,-18053.82,-90.27,-90.4,2.72,NO EDGE AFTER COSTS
+Pullback 1-Slot (₹20k | +10.5%/-5% | 15D),2019-11-06 to 2026-12-04,132,50.0,41,52,39,2261.38,-1209.12,526.13,1.87,69449.26,347.25,-18.75,9.45,POSITIVE EDGE
+Pullback 2-Slot (₹10k | +10.5%/-5% | 15D),2019-11-06 to 2026-12-04,253,46.6,73,100,80,968.16,-567.44,148.77,1.49,37638.75,188.19,-27.53,9.75,POSITIVE EDGE
+Pullback Fast 1-Slot (₹20k | +8%/-4% | 10D),2019-11-06 to 2026-12-04,185,45.4,50,76,59,1643.09,-939.97,232.88,1.45,43082.36,215.41,-25.01,6.61,POSITIVE EDGE
