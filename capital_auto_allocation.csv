@@ -1,4 +1,4 @@
 Rank,Momentum Rank,Stock,Sector,Trend,1M Return %,Live Price,Momentum %,ID,Signal,Target Amount,Shares,Invested Amount,Weight %,Cash After Allocation
-1,2,CUPID,Miscellaneous,UP,32.97,453.75,371.04,-0.317073,HOLD,6666.67,18,8167.5,40.84,432.7
-4,5,WELCORP,Building materials,PULLBACK,0.24,2391.4,228.28,-0.160976,HOLD,6666.67,3,7174.2,35.87,432.7
-37,6,CPPLUS,Consumer durables,UP,1.32,4225.6,168.98,-0.043902,HOLD,6666.67,1,4225.6,21.13,432.7
+2,1,STLTECH,Engineering & capital goods,PULLBACK,-7.85,618.3,942.94,-0.2,HOLD,6666.67,12,7419.6,37.1,319.8
+1,2,CUPID,Miscellaneous,UP,36.94,469.5,367.5,-0.317073,HOLD,6666.67,16,7512.0,37.56,319.8
+6,5,WELCORP,Building materials,PULLBACK,7.82,2374.3,228.25,-0.15122,HOLD,6666.67,2,4748.6,23.74,319.8
