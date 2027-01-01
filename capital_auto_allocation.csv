@@ -1,4 +1,4 @@
 Rank,Momentum Rank,Stock,Sector,Trend,1M Return %,Live Price,Momentum %,ID,Signal,Target Amount,Shares,Invested Amount,Weight %,Cash After Allocation
-2,1,STLTECH,Engineering & capital goods,PULLBACK,-9.28,583.1,708.57,-0.190244,HOLD,6666.67,13,7580.3,37.9,559.8
-5,4,WELCORP,Building materials,UP,0.76,2379.8,197.37,-0.15122,HOLD,6666.67,3,7139.4,35.7,559.8
-33,6,CPPLUS,Consumer durables,UP,10.48,4720.5,156.35,-0.053659,HOLD,6666.67,1,4720.5,23.6,559.8
+5,4,WELCORP,Building materials,PULLBACK,-0.81,2345.0,188.48,-0.147059,HOLD,6666.67,3,7035.0,35.17,2898.6
+33,6,CPPLUS,Consumer durables,UP,7.14,4579.5,155.87,-0.04902,HOLD,6666.67,1,4579.5,22.9,2898.6
+9,7,SANSERA,Auto ancillary,UP,9.67,5486.9,145.42,-0.127451,HOLD,6666.67,1,5486.9,27.43,2898.6
